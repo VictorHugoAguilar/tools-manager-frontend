@@ -45,6 +45,45 @@ Las funcionalidades documentadas en el proyecto incluyen:
 
 > Las operaciones de datos dependen de la disponibilidad y configuración del backend. Este repositorio contiene el frontend.
 
+En Gestión de usuarios se consulta el catálogo de módulos. Al activar los
+permisos por módulo en el backend, también se pueden gestionar perfiles y
+excepciones individuales; la navegación y las rutas HTTP aplican los permisos
+efectivos. La cuenta propia se edita desde «Mi perfil» y no se puede modificar
+el propio perfil de permisos. Con administración segura, quien puede consultar
+usuarios pero no administrar roles dispone de una vista de consulta. En el modo
+anterior el catálogo es informativo.
+Los perfiles inactivos pueden reactivarse. Para eliminar un perfil primero hay
+que desactivarlo y no puede tener usuarios asignados; los perfiles predeterminados
+`admin` y `user` no pueden eliminarse ni desactivarse.
+Con permisos por módulo, los fallos de carga de herramientas no se sustituyen por
+datos demo.
+
+### Personalización de navegación
+
+En Configuración, «Personalización de navegación» permite mostrar u ocultar
+las páginas autorizadas. También está disponible desde el menú de cuenta, sin
+necesitar el permiso de Configuración: este acceso permite recuperarla si se
+oculta del menú. Las preferencias se guardan en el backend para cada usuario y
+se mantienen en otros dispositivos; el menú se actualiza sin recargar.
+
+Sin preferencias guardadas se muestran todas las páginas autorizadas. Las
+preferencias locales antiguas de Técnicos y Arreglos no se migran: se aplica
+el nuevo valor predeterminado hasta que el usuario elija otra opción. Un error
+de guardado provoca una lectura de reconciliación; si esta falla, se solicita
+reintentar en lugar de mostrar un estado desconocido. Las pestañas ya abiertas
+no se actualizan automáticamente y los cambios simultáneos sobre la misma
+opción siguen la última escritura aplicada.
+
+Las preferencias solo afectan al menú, no a las rutas ni a las API. La
+autorización por módulo sigue dependiendo de su activación en el backend; en el
+modo anterior se mantienen los controles existentes de usuarios y monitorización.
+
+Para probarlo, inicia sesión, abre «Personalizar navegación» en el menú de
+cuenta, oculta una página y comprueba que desaparece del menú. Recarga o abre
+otra sesión con el mismo usuario y comprueba que sigue oculta; usa «Restaurar
+valores predeterminados» para recuperarla. Repite con otro usuario para verificar
+el aislamiento y prueba con un usuario sin permiso para esa página.
+
 ## Tecnologías
 
 | Tecnología | Uso |

@@ -1,0 +1,145 @@
+<section class="user-panel permission-panel">
+  <div>
+    <p class="eyebrow">Acceso por rol</p>
+    <h3>Perfiles de permisos</h3>
+    <p>Un gestor solo puede conceder y administrar permisos que posee.</p>
+  </div>
+  <label>Perfil
+    <select [ngModel]="roleId()" (ngModelChange)="selectRole($event)" [disabled]="saving()">
+      <option value="">Selecciona un perfil</option>
+      @for (role of roles; track role.id) {
+        <option [value]="role.id">{{ role.name }}{{ role.active === false ? ' (inactivo)' : '' }}</option>
+      }
+    </select>
+  </label>
+  @if (selectedRole(); as role) {
+    <p class="user-notice">
+      {{ role.description || 'Sin descripción.' }}
+      · {{ roleUserCount() === null ? 'Usuarios: no disponible' : roleUserCount() + ' usuario(s)' }}
+      · {{ moduleCount(role) }} módulo(s)
+      · {{ role.active === false ? 'Inactivo' : 'Activo' }}
+    </p>
+  }
+  <div class="actions">
+    <button type="button" class="user-primary" (click)="beginRole('create')" [disabled]="saving()">Nuevo perfil</button>
+    <button type="button" class="user-secondary" (click)="beginRole('duplicate')" [disabled]="!roleId() || saving()">Duplicar</button>
+  </div>
+  @if (mode() !== 'edit' || roleId()) {
+    @if (mode() !== 'edit') {
+      <label>Identificador
+        <input [ngModel]="newRoleId()" (ngModelChange)="newRoleId.set($event)" maxlength="41" />
+      </label>
+    }
+    <label>Nombre
+      <input [ngModel]="roleName()" (ngModelChange)="roleName.set($event)" maxlength="80"
+        [disabled]="!canEditRole() || saving()" />
+    </label>
+    <label>Descripción
+      <input [ngModel]="roleDescription()" (ngModelChange)="roleDescription.set($event)" maxlength="500"
+        [disabled]="!canEditRole() || saving()" />
+    </label>
+    @if (mode() === 'duplicate') {
+      <p class="user-notice">La copia conserva los permisos actuales del perfil de origen.</p>
+    } @else {
+      <div class="actions">
+        <button type="button" class="user-secondary" (click)="setAllModules(true)" [disabled]="!canEditRole() || saving()">Activar todos los disponibles</button>
+        <button type="button" class="user-secondary" (click)="setAllModules(false)" [disabled]="!canEditRole() || saving()">Desactivar todos los disponibles</button>
+      </div>
+      @for (group of moduleGroups(); track group.category) {
+        <h4>{{ group.category }}</h4>
+        <div class="permission-list">
+          @for (module of group.modules; track module.id) {
+            <label class="permission-option">
+              <input type="checkbox" [checked]="selected().includes(module.permission)"
+                [disabled]="!canEditRole() || saving() || !auth.user()?.permissions?.includes(module.permission)"
+                (change)="togglePermission(module.permission)" />
+              <span><strong>{{ module.name }}</strong><small>{{ module.description }}</small>
+                @if (!auth.user()?.permissions?.includes(module.permission)) { <small>No posees este permiso y no puedes administrarlo.</small> }
+              </span>
+            </label>
+          }
+        </div>
+      }
+      @if (otherPermissions().length) {
+        <h4>Otros permisos</h4>
+        <div class="permission-list">
+        @for (permission of otherPermissions(); track permission.id) {
+          <label class="permission-option">
+            <input type="checkbox" [checked]="selected().includes(permission.id)"
+              [disabled]="!canEditRole() || saving() || !auth.user()?.permissions?.includes(permission.id)"
+              (change)="togglePermission(permission.id)" />
+            <span><strong>{{ permission.id }}</strong><small>{{ permission.description }}</small>
+              @if (!auth.user()?.permissions?.includes(permission.id)) { <small>No posees este permiso y no puedes administrarlo.</small> }
+            </span>
+          </label>
+        }
+        </div>
+      }
+    }
+    @if (!canEditRole()) { <p class="user-notice">No puedes modificar tu propio perfil.</p> }
+    <div class="actions">
+      <button type="button" class="user-primary" (click)="saveRole()" [disabled]="!canEditRole() || saving()">Guardar perfil</button>
+      <button type="button" class="user-secondary" (click)="selectRole(mode() === 'edit' ? roleId() : '')" [disabled]="saving()">Cancelar cambios</button>
+      @if (mode() === 'edit') {
+        @if (selectedRole()?.active === false) {
+        <button type="button" class="user-secondary" (click)="activateRole()" [disabled]="!canEditRole() || saving()">Activar</button>
+        } @else {
+        <button type="button" class="user-secondary" (click)="deactivateRole()"
+          [disabled]="!canEditRole() || saving() || roleId() === 'admin' || roleId() === 'user'">Desactivar</button>
+        }
+        <button type="button" class="user-danger" (click)="deleteRole()"
+          [disabled]="!canEditRole() || saving() || selectedRole()?.active !== false || roleId() === 'admin' || roleId() === 'user'">Eliminar</button>
+      }
+    </div>
+    @if (mode() === 'edit' && selectedRole()?.active !== false && roleId() !== 'admin' && roleId() !== 'user') {
+      <p class="user-notice">Para eliminar un perfil, primero debes desactivarlo.</p>
+    }
+  }
+</section>
+
+<section id="individual-permissions" class="user-panel permission-panel">
+  <div>
+    <p class="eyebrow">Acceso por usuario</p>
+    <h3>Excepciones individuales</h3>
+    <p>La excepción prevalece sobre el perfil. Selecciona «Heredar» para eliminarla.</p>
+  </div>
+  <label>Usuario de la página actual
+    <select [ngModel]="selectedUserId()" (ngModelChange)="selectUser($event)" [disabled]="saving()">
+      <option value="">Selecciona un usuario</option>
+      @for (user of users; track user.id) {
+        <option [value]="user.id" [disabled]="user.id === auth.user()?.id">{{ user.firstName }} {{ user.lastName }}</option>
+      }
+    </select>
+  </label>
+  @if (exceptionsLoading()) { <p role="status">Cargando excepciones…</p> }
+  @if (selectedUser(); as user) {
+    <p class="user-notice">{{ user.firstName }} {{ user.lastName }} · Perfil: {{ user.roleName }}</p>
+  }
+  @if (selectedUserId() && selectedUser() && !exceptionsLoading()) {
+    <div class="permission-list">
+      @for (module of modules; track module.id) {
+        @if (module.active) {
+          <label class="permission-option exception-option">
+            <span><strong>{{ module.name }}</strong><small>{{ module.description }}</small>
+              <small>Perfil: {{ inherited(module) === null ? 'No disponible' : inherited(module) ? 'Permitido' : 'Denegado' }} · Actual: {{ selectedUser()?.permissions?.includes(module.permission) ? 'Permitido' : 'Denegado' }}</small>
+              <small>Resultado previsto: {{ previewAccess(module) === null ? 'No disponible' : previewAccess(module) ? 'Permitido' : 'Denegado' }}</small>
+              @if (!auth.user()?.permissions?.includes(module.permission)) { <small>No puedes conceder un permiso que no posees.</small> }
+            </span>
+            <select [ngModel]="exceptions()[module.permission] || 'inherit'"
+              (ngModelChange)="setException(module.permission, $event)" [disabled]="saving()">
+              <option value="inherit">Heredar</option>
+              <option value="allow" [disabled]="!auth.user()?.permissions?.includes(module.permission)">Permitir</option>
+              <option value="deny">Denegar</option>
+            </select>
+          </label>
+        }
+      }
+    </div>
+    <div class="actions">
+      <button type="button" class="user-primary" (click)="saveExceptions()" [disabled]="saving()">Guardar excepciones</button>
+      <button type="button" class="user-secondary" (click)="resetExceptions()" [disabled]="saving()">Restablecer excepciones</button>
+    </div>
+    <p class="user-notice">Para aplicar el restablecimiento, guarda las excepciones.</p>
+  }
+</section>
+@if (message()) { <p class="user-notice user-notice--error permission-message">{{ message() }}</p> }

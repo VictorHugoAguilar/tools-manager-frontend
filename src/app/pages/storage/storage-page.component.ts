@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { map } from 'rxjs';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { firstValueFrom, map } from 'rxjs';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import * as QRCode from 'qrcode';
 import { StorageBox, StorageBoxProduct, StorageBoxSearchResult, StorageProductState } from '../../models/storage-box.model';
 import { StorageBoxStoreService } from '../../services/storage-box-store.service';
@@ -11,6 +11,9 @@ import { TagStoreService } from '../../services/tag-store.service';
 import { ShelfConfigService } from '../../services/shelf-config.service';
 import { ImageFallbackService } from '../../services/image-fallback.service';
 import { StorageAuditHistoryComponent } from '../monitoring/storage-audit-history.component';
+import { AuthService } from '../../services/auth.service';
+import { ToolApiService } from '../../services/tool-api.service';
+import { ToastService } from '../../services/toast.service';
 
 interface HighlightPart {
   text: string;
@@ -33,6 +36,13 @@ export class StoragePageComponent implements OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly formBuilder = inject(FormBuilder);
+  private readonly auth = inject(AuthService);
+  private readonly toolApi = inject(ToolApiService);
+  private readonly toastService = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly moduleTags = signal<{ id: string; name: string }[]>([]);
+  private readonly availableTags = computed(() => this.auth.user()?.modulePermissionsEnabled
+    ? this.moduleTags() : this.tagStore.tags());
   protected readonly imageFallback = inject(ImageFallbackService);
 
 
@@ -119,7 +129,7 @@ export class StoragePageComponent implements OnDestroy {
       return [];
     }
 
-    return this.tagStore.tags()
+    return this.availableTags()
       .filter((tag) => !selectedNames.has(this.normalizeTagName(tag.name)))
       .filter((tag) => this.normalizeTagName(tag.name).includes(search))
       .slice(0, 6);
@@ -133,7 +143,7 @@ export class StoragePageComponent implements OnDestroy {
     }
 
     return !this.selectedProductTags().some((tag) => this.normalizeTagName(tag) === search)
-      && !this.tagStore.tags().some((tag) => this.normalizeTagName(tag.name) === search);
+      && !this.availableTags().some((tag) => this.normalizeTagName(tag.name) === search);
   });
 
   protected readonly boxForm = this.formBuilder.nonNullable.group({
@@ -153,7 +163,20 @@ export class StoragePageComponent implements OnDestroy {
 
   constructor() {
     this.store.ensureLoaded();
-    this.tagStore.ensureLoaded();
+    if (this.auth.user()?.modulePermissionsEnabled) {
+      this.toolApi.getStorageTagOptions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (tags) => this.moduleTags.update((current) => [
+          ...tags, ...current.filter((tag) => !tags.some((loaded) => loaded.id === tag.id))
+        ]),
+        error: () => this.toastService.show({
+          title: 'No se pudieron cargar los tags',
+          message: 'Comprueba la conexión e inténtalo de nuevo.',
+          tone: 'error'
+        })
+      });
+    } else {
+      this.tagStore.ensureLoaded();
+    }
     this.shelfConfigStore.ensureLoaded();
 
     effect(() => {
@@ -870,7 +893,14 @@ export class StoragePageComponent implements OnDestroy {
       });
 
     for (const tag of cleanTags) {
-      await this.tagStore.ensureTag(tag);
+      if (this.auth.user()?.modulePermissionsEnabled) {
+        if (!this.moduleTags().some((item) => this.normalizeTagName(item.name) === this.normalizeTagName(tag))) {
+          const created = await firstValueFrom(this.toolApi.createStorageTag(tag));
+          this.moduleTags.update((items) => [...items, created]);
+        }
+      } else {
+        await this.tagStore.ensureTag(tag);
+      }
     }
 
     this.productTagInput.set('');

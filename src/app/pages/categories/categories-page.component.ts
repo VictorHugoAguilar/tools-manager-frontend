@@ -1,9 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Tool } from '../../models/tool.model';
+import { CategoryTool } from '../../models/tool.model';
 import { ToolStoreService } from '../../services/tool-store.service';
 import { ToolTracingComponent } from '../../components/tool-tracing.component';
+import { ToolApiService } from '../../services/tool-api.service';
+import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-categories-page',
@@ -14,14 +17,19 @@ import { ToolTracingComponent } from '../../components/tool-tracing.component';
 })
 export class CategoriesPageComponent {
   protected readonly store = inject(ToolStoreService);
+  private readonly api = inject(ToolApiService);
+  private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly moduleTools = signal<CategoryTool[]>([]);
+  protected readonly moduleError = signal('');
   protected readonly collapsedCategories = signal<Record<string, boolean>>({});
   protected readonly sortField = signal<'name' | 'state' | 'brand'>('name');
   protected readonly sortOrder = signal<'asc' | 'desc'>('asc');
 
   protected readonly categories = computed(() => {
-    const grouped = new Map<string, Tool[]>();
+    const grouped = new Map<string, CategoryTool[]>();
 
-    for (const tool of this.store.filteredTools()) {
+    for (const tool of this.filteredTools()) {
       const current = grouped.get(tool.category) ?? [];
       current.push(tool);
       grouped.set(tool.category, current);
@@ -35,6 +43,23 @@ export class CategoriesPageComponent {
       }))
       .sort((left, right) => left.name.localeCompare(right.name));
   });
+
+  protected readonly filteredTools = computed(() => {
+    if (!this.auth.user()?.modulePermissionsEnabled) return this.store.filteredTools();
+    const search = this.store.searchTerm().trim().toLowerCase();
+    return search ? this.moduleTools().filter((tool) =>
+      [tool.name, tool.type, tool.category, tool.state].join(' ').toLowerCase().includes(search)
+    ) : this.moduleTools();
+  });
+
+  constructor() {
+    if (this.auth.user()?.modulePermissionsEnabled) {
+      this.api.getCategoryTools().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (tools) => this.moduleTools.set(tools),
+        error: () => this.moduleError.set('No se pudieron cargar las categorías de herramientas.')
+      });
+    }
+  }
 
   protected getStateTone(state: string): 'available' | 'active' | 'maintenance' {
     const normalized = state.trim().toLowerCase();
@@ -61,7 +86,7 @@ export class CategoriesPageComponent {
     return !this.collapsedCategories()[name];
   }
 
-  private compareTools(left: Tool, right: Tool): number {
+  private compareTools(left: CategoryTool, right: CategoryTool): number {
     const direction = this.sortOrder() === 'asc' ? 1 : -1;
     const field = this.sortField();
 

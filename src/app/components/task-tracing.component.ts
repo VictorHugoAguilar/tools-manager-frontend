@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from '../services/auth.service';
+import { describeEvent } from '../pages/monitoring/monitoring-event-catalog';
 
 interface TaskAuditEvent {
   eventId: string;
@@ -22,11 +23,17 @@ interface TaskAuditEvent {
     @if (auth.user()?.permissions?.includes('tracing:app')) {
       <section class="task-tracing">
         <h3>Auditoría de la tarea</h3>
-        <p>Últimos 25 cambios publicados de la tarea. No incluye comentarios, archivos, subtareas ni recordatorios.
+        <p>Últimos 25 cambios publicados de la tarea.
+          @if (module() === 'todo') { Incluye los nuevos eventos de comentarios, adjuntos, subtareas y recordatorios. }
+          @else { Incluye los nuevos eventos de comentarios y adjuntos. }
           La auditoría es experimental; si está desactivada, no se registran cambios. Pueden faltar registros
           pendientes o anteriores y la base no separa entornos.</p>
         @if (module() === 'todo') {
-          <p>El permiso de trazabilidad permite consultar historiales de tareas privadas de cualquier proyecto.</p>
+          <p>Solo puedes consultar tareas a las que tienes acceso. Los eventos antiguos relacionados pueden no aparecer.</p>
+        }
+        @if (module() === 'board') {
+          <p>Los eventos antiguos de comentarios y adjuntos pueden no aparecer. El permiso de trazabilidad
+            permite consultar cualquier tarea del tablero.</p>
         }
         <button type="button" [disabled]="loading()" (click)="load()">Consultar auditoría</button>
         @if (loading()) { <p role="status">Consultando auditoría…</p> }
@@ -36,7 +43,7 @@ interface TaskAuditEvent {
           @else {
             <ul>
               @for (event of records; track event.eventId) {
-                <li><time>{{ event.occurredAt | date:'dd/MM/yyyy HH:mm:ss' }}</time> · {{ event.action }} · actor: {{ event.actorId }}</li>
+                <li><time>{{ event.occurredAt | date:'dd/MM/yyyy HH:mm:ss' }}</time> · {{ describe(event.action) }} · actor: {{ event.actorId }}</li>
               }
             </ul>
           }
@@ -53,6 +60,7 @@ export class TaskTracingComponent implements OnChanges {
   readonly module = input.required<'board' | 'todo'>();
   readonly taskId = input.required<string>();
   protected readonly auth = inject(AuthService);
+  protected readonly describe = describeEvent;
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private request: Subscription | null = null;

@@ -38,7 +38,7 @@ const RECENT_MS = 30_000;
 const ACTORS: Record<string, string> = { frontend: 'Navegador', backend: 'Backend', websocket: 'WebSocket' };
 
 function describe(event: MonitoringEvent): string {
-  const text = describeEvent(event.eventName);
+  const text = describeEvent(event.eventName, event.http);
   return event.http ? `${text}: ${event.http.method} ${event.http.route} → ${event.http.statusCode}` : text;
 }
 

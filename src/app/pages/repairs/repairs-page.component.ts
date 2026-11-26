@@ -1,21 +1,25 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
   signal
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Tool } from '../../models/tool.model';
-import { RepairPayload, RepairRecord } from '../../models/repair.model';
+import { RepairTool } from '../../models/tool.model';
+import { RepairPayload, RepairRecord, Technician } from '../../models/repair.model';
 import { LocationStoreService } from '../../services/location-store.service';
 import { TechnicianStoreService } from '../../services/technician-store.service';
 import { ToolStoreService } from '../../services/tool-store.service';
 import { ToolApiService } from '../../services/tool-api.service';
 import { ToastService } from '../../services/toast.service';
 import { ToolTracingComponent } from '../../components/tool-tracing.component';
+import { AuthService } from '../../services/auth.service';
+import { forkJoin } from 'rxjs';
 
 interface ToolRepairMeta {
   code: string;
@@ -35,6 +39,12 @@ export class RepairsPageComponent {
   protected readonly locationStore = inject(LocationStoreService);
   private readonly toastService = inject(ToastService);
   private readonly formBuilder = new FormBuilder();
+  private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly moduleTools = signal<RepairTool[]>([]);
+  protected readonly moduleTechnicians = signal<Pick<Technician, 'id' | 'name' | 'active'>[]>([]);
+  protected readonly moduleLocations = signal<string[]>([]);
+  protected readonly moduleError = signal('');
 
   protected readonly selectedToolId = signal('');
   protected readonly metaStore = signal<Record<string, ToolRepairMeta>>({});
@@ -43,10 +53,15 @@ export class RepairsPageComponent {
   protected readonly historyError = signal<string | null>(null);
   protected readonly updatingLocation = signal(false);
 
-  protected readonly tools = computed(() => this.store.tools());
-  protected readonly technicians = computed(() => this.technicianStore.activeTechnicians());
+  protected readonly tools = computed(() =>
+    this.auth.user()?.modulePermissionsEnabled ? this.moduleTools() : this.store.tools()
+  );
+  protected readonly technicians = computed(() => this.auth.user()?.modulePermissionsEnabled
+    ? this.moduleTechnicians().filter((technician) => technician.active)
+    : this.technicianStore.activeTechnicians());
   protected readonly locationOptions = computed(() => {
-    const baseOptions = this.locationStore.locationNames();
+    const baseOptions = this.auth.user()?.modulePermissionsEnabled
+      ? this.moduleLocations() : this.locationStore.locationNames();
     const currentLocation = this.selectedTool()?.location?.trim() ?? '';
 
     if (currentLocation && !baseOptions.includes(currentLocation)) {
@@ -95,11 +110,24 @@ export class RepairsPageComponent {
   private historyRequestToken = 0;
 
   constructor() {
-    this.technicianStore.ensureLoaded();
-    this.locationStore.ensureLoaded();
+    if (this.auth.user()?.modulePermissionsEnabled) {
+      forkJoin([
+        this.toolApi.getRepairTools(), this.toolApi.getRepairTechnicians(), this.toolApi.getRepairLocations()
+      ]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: ([tools, technicians, locations]) => {
+          this.moduleTools.set(tools);
+          this.moduleTechnicians.set(technicians);
+          this.moduleLocations.set(locations.map((location) => location.name));
+        },
+        error: () => this.moduleError.set('No se pudieron cargar los datos de arreglos.')
+      });
+    } else {
+      this.technicianStore.ensureLoaded();
+      this.locationStore.ensureLoaded();
+    }
 
     effect(() => {
-      const tools = this.store.tools();
+      const tools = this.tools();
 
       if (tools.length === 0) {
         return;
@@ -164,14 +192,27 @@ export class RepairsPageComponent {
 
     this.updatingLocation.set(true);
 
-    this.toolApi.updateTool(tool.id, {
-      ...tool,
-      location: value
-    }).subscribe({
+    const fullTool = this.store.tools().find((item) => item.id === tool.id);
+    if (!this.auth.user()?.modulePermissionsEnabled && !fullTool) {
+      this.updatingLocation.set(false);
+      this.moduleError.set('No se encontró la herramienta para actualizar su ubicación.');
+      return;
+    }
+    const request = this.auth.user()?.modulePermissionsEnabled
+      ? this.toolApi.updateRepairToolLocation(tool.id, value)
+      : fullTool ? this.toolApi.updateTool(tool.id, { ...fullTool, location: value }) : null;
+    if (!request) return;
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (updatedTool) => {
-        this.store.tools.update((current) =>
-          current.map((item) => item.id === updatedTool.id ? updatedTool : item)
-        );
+        if (this.auth.user()?.modulePermissionsEnabled) {
+          this.moduleTools.update((current) =>
+            current.map((item) => item.id === updatedTool.id ? updatedTool : item));
+          this.store.tools.update((current) =>
+            current.map((item) => item.id === updatedTool.id ? { ...item, location: updatedTool.location } : item));
+        } else if (fullTool) {
+          this.store.tools.update((current) =>
+            current.map((item) => item.id === updatedTool.id ? { ...fullTool, location: updatedTool.location } : item));
+        }
         this.toastService.show({
           title: 'Ubicacion actualizada',
           message: `${tool.name} ahora figura en "${value}".`,
@@ -197,7 +238,16 @@ export class RepairsPageComponent {
       return;
     }
 
-    this.store.openEditModal(tool);
+    const fullTool = this.store.tools().find((item) => item.id === tool.id);
+    if (fullTool && this.canEditTool()) this.store.openEditModal(fullTool);
+  }
+
+  protected canEditTool(): boolean {
+    const user = this.auth.user();
+    const selected = this.selectedTool();
+    return !!selected && this.store.tools().some((tool) => tool.id === selected.id) &&
+      (!user?.modulePermissionsEnabled ||
+        user.permissions.includes('module:inventory') || user.permissions.includes('module:dashboard'));
   }
 
   protected clearRepairForm(): void {
@@ -379,7 +429,7 @@ export class RepairsPageComponent {
     return Number.isFinite(parsed) ? parsed : null;
   }
 
-  private async generateHistoryPdf(tool: Tool, history: RepairRecord[]): Promise<void> {
+  private async generateHistoryPdf(tool: RepairTool, history: RepairRecord[]): Promise<void> {
     const [{ jsPDF }, { default: autoTable }] = await Promise.all([
       import('jspdf'),
       import('jspdf-autotable')

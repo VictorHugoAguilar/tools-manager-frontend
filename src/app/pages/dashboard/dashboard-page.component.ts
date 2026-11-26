@@ -17,4 +17,8 @@ import { ToolTracingComponent } from '../../components/tool-tracing.component';
 })
 export class DashboardPageComponent {
   protected readonly store = inject(ToolStoreService);
+
+  constructor() {
+    this.store.ensureLoaded();
+  }
 }

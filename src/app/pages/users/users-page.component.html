@@ -4,10 +4,15 @@
       <p class="eyebrow">Usuarios</p>
       <p class="summary-copy">Administra las cuentas, los roles y sus permisos de acceso.</p>
     </div>
-    <button type="button" class="user-primary" (click)="openCreate()">＋ Nuevo usuario</button>
+    @if (canManageUsers()) {
+      <button type="button" class="user-primary" (click)="openCreate()">＋ Nuevo usuario</button>
+    }
   </header>
 
   @if (error()) { <p class="user-notice user-notice--error" role="alert">{{ error() }}</p> }
+  @if (currentUser()?.secureAdministration && !canManageUsers()) {
+    <p class="user-notice">Solo tienes acceso de consulta a usuarios; la gestión requiere permisos de roles.</p>
+  }
 
   <section class="user-panel">
     <form class="user-filters" (ngSubmit)="loadUsers(1)">
@@ -64,12 +69,21 @@
               </span></td>
               <td>
                 <div class="user-actions">
-                  <button type="button" class="user-secondary" (click)="openEdit(user)" aria-label="Editar usuario">Editar</button>
-                  @if (!isCurrentUser(user)) {
-                    <button type="button" class="user-secondary" (click)="toggleStatus(user)">
-                      {{ user.isActive ? 'Desactivar' : 'Activar' }}
-                    </button>
-                    <button type="button" class="user-danger" (click)="deleteUser(user)">Eliminar</button>
+                  @if (canManageUsers()) {
+                    @if (currentUser()?.modulePermissionsEnabled && !isCurrentUser(user)) {
+                      <button type="button" class="user-secondary" (click)="openUserPermissions(user)" [disabled]="!modulesLoaded()">Permisos</button>
+                    }
+                    @if (!isCurrentUser(user) || !currentUser()?.secureAdministration) {
+                      <button type="button" class="user-secondary" (click)="openEdit(user)" aria-label="Editar usuario">Editar</button>
+                    } @else {
+                      <small>Gestiona tu cuenta en Mi perfil.</small>
+                    }
+                    @if (!isCurrentUser(user)) {
+                      <button type="button" class="user-secondary" (click)="toggleStatus(user)">
+                        {{ user.isActive ? 'Desactivar' : 'Activar' }}
+                      </button>
+                      <button type="button" class="user-danger" (click)="deleteUser(user)">Eliminar</button>
+                    }
                   }
                 </div>
               </td>
@@ -95,6 +109,17 @@
     </footer>
   </section>
 
+  @if (currentUser()?.modulePermissionsEnabled && canManageUsers()) {
+    @if (modulesError()) {
+      <p class="user-notice user-notice--error" role="alert">{{ modulesError() }}</p>
+      <button type="button" class="user-secondary" (click)="loadModules()">Reintentar</button>
+    } @else if (modulesLoaded()) {
+      <app-permissions-management [roles]="roles()" [users]="users()" [roleCounts]="roleCounts()" [userToManage]="permissionUser()" [permissions]="permissions()"
+        [modules]="modules()" (rolesChanged)="load()" />
+    } @else if (modulesLoading()) {
+      <p role="status">Cargando módulos…</p>
+    }
+  } @else {
   <section class="user-panel permission-panel">
     <div>
       <p class="eyebrow">Acceso por rol</p>
@@ -110,19 +135,62 @@
       @for (permission of permissions(); track permission.id) {
         <label class="permission-option">
           <input type="checkbox" [checked]="hasPermission(permission.id)"
-            [disabled]="selectedPermissionRole() === 'admin' &&
-              ['app:access', 'users:manage', 'roles:manage'].includes(permission.id)"
+            [disabled]="ownPermissionRole() || (selectedPermissionRole() === 'admin' &&
+              ['app:access', 'users:manage', 'roles:manage'].includes(permission.id))"
             (change)="togglePermission(permission.id)" />
           <span><strong>{{ permission.id }}</strong><small>{{ permission.description }}</small></span>
         </label>
       }
     </div>
+    @if (ownPermissionRole()) {
+      <p class="user-notice" role="status">No puedes modificar los permisos de tu propio rol.</p>
+    }
     @if (permissionMessage()) { <p class="user-notice" role="status">{{ permissionMessage() }}</p> }
-    <button type="button" class="user-primary" [disabled]="savingPermissions() || !selectedPermissionRole()"
+    <button type="button" class="user-primary" [disabled]="savingPermissions() || !selectedPermissionRole() || ownPermissionRole()"
       (click)="savePermissions()">
       {{ savingPermissions() ? 'Guardando…' : 'Guardar permisos' }}
     </button>
   </section>
+
+  <section class="user-panel module-panel">
+    <div class="module-heading">
+      <div>
+        <p class="eyebrow">Próximamente</p>
+        <h3>Catálogo de módulos</h3>
+        <p>Consulta las áreas previstas para la administración de permisos.</p>
+      </div>
+      <button type="button" class="user-secondary" [attr.aria-expanded]="catalogOpen()"
+        aria-controls="module-catalog" (click)="toggleCatalog()">
+        {{ catalogOpen() ? 'Ocultar módulos' : 'Ver módulos' }}
+      </button>
+    </div>
+    @if (catalogOpen()) {
+      <div id="module-catalog" class="module-catalog">
+        <p class="user-notice">Este catálogo es informativo. La asignación y protección por módulo aún no están activas.</p>
+        @if (modulesLoading()) { <p role="status">Cargando módulos…</p> }
+        @if (modulesError()) {
+          <p class="user-notice user-notice--error" role="alert">{{ modulesError() }}</p>
+          <button type="button" class="user-secondary" (click)="loadModules()">Reintentar</button>
+        }
+        @if (modulesLoaded() && !modules().length) { <p>No hay módulos en el catálogo.</p> }
+        @for (group of moduleGroups(); track group.category) {
+          <section class="module-group">
+            <h4>{{ group.category }}</h4>
+            <ul class="module-list">
+              @for (module of group.modules; track module.id) {
+                <li class="module-item">
+                  <span class="module-icon" aria-hidden="true">{{ module.icon }}</span>
+                  <span><strong>{{ module.name }}</strong><small>{{ module.description }}</small></span>
+                  @if (!module.active) { <small>No disponible</small> }
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      </div>
+    }
+  </section>
+  }
 </section>
 
 @if (modalOpen()) {
@@ -163,7 +231,11 @@
           }
           <label>Rol
             <select name="roleId" [(ngModel)]="draft.roleId" [disabled]="editingSelf()">
-              @for (role of roles(); track role.id) { <option [value]="role.id">{{ role.name }}</option> }
+              @for (role of roles(); track role.id) {
+                @if (role.active !== false || role.id === draft.roleId) {
+                  <option [value]="role.id" [disabled]="role.active === false">{{ role.name }}{{ role.active === false ? ' (inactivo)' : '' }}</option>
+                }
+              }
             </select>
           </label>
           <label>Estado

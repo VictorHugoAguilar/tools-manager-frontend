@@ -1,16 +1,17 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, OnDestroy, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { AdminUserPayload, AuthUser, AvailablePermission, UserListItem, UserRole } from '../../models/auth.model';
+import { AdminUserPayload, ApplicationModule, AuthUser, AvailablePermission, UserListItem, UserRole } from '../../models/auth.model';
 import { AuthApiService } from '../../services/auth-api.service';
 import { AuthService } from '../../services/auth.service';
 import { ConfirmService } from '../../services/confirm.service';
+import { PermissionsManagementComponent } from './permissions-management.component';
 
 @Component({
   selector: 'app-users-page',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PermissionsManagementComponent],
   templateUrl: './users-page.component.html',
   styleUrl: './users-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -21,8 +22,15 @@ export class UsersPageComponent implements OnDestroy {
   private readonly confirm = inject(ConfirmService);
 
   protected readonly currentUser = this.auth.user;
+  protected readonly canManageUsers = computed(() => {
+    const user = this.currentUser();
+    return !!user && (!user.secureAdministration ||
+      ['app:access', 'users:manage', 'roles:manage'].every((permission) => user.permissions.includes(permission)));
+  });
   protected readonly users = signal<UserListItem[]>([]);
   protected readonly roles = signal<UserRole[]>([]);
+  protected readonly roleCounts = signal<Record<string, number> | null>(null);
+  protected readonly permissionUser = signal<UserListItem | null>(null);
   protected readonly permissions = signal<AvailablePermission[]>([]);
   protected readonly total = signal(0);
   protected readonly page = signal(1);
@@ -37,6 +45,23 @@ export class UsersPageComponent implements OnDestroy {
   protected readonly selectedPermissions = signal<string[]>([]);
   protected readonly savingPermissions = signal(false);
   protected readonly permissionMessage = signal('');
+  protected readonly ownPermissionRole = computed(() =>
+    !!this.selectedPermissionRole() && this.selectedPermissionRole() === this.currentUser()?.roleId
+  );
+  protected readonly catalogOpen = signal(false);
+  protected readonly modules = signal<ApplicationModule[]>([]);
+  protected readonly modulesLoaded = signal(false);
+  protected readonly modulesLoading = signal(false);
+  protected readonly modulesError = signal('');
+  protected readonly moduleGroups = computed(() => {
+    const groups = new Map<string, ApplicationModule[]>();
+    for (const module of this.modules()) {
+      const group = groups.get(module.category) ?? [];
+      group.push(module);
+      groups.set(module.category, group);
+    }
+    return Array.from(groups, ([category, modules]) => ({ category, modules }));
+  });
   protected readonly selectedImage = signal<File | null>(null);
   protected readonly imagePreviewUrl = signal<string | null>(null);
 
@@ -48,6 +73,7 @@ export class UsersPageComponent implements OnDestroy {
   protected draft: AdminUserPayload = this.emptyDraft();
 
   constructor() {
+    if (this.currentUser()?.modulePermissionsEnabled && this.canManageUsers()) void this.loadModules();
     void this.load();
   }
 
@@ -59,6 +85,10 @@ export class UsersPageComponent implements OnDestroy {
     this.error.set('');
     this.loading.set(true);
     try {
+      if (this.currentUser()?.secureAdministration && !this.canManageUsers()) {
+        await this.loadUsers(1);
+        return;
+      }
       const [roleResponse, permissionResponse] = await Promise.all([
         firstValueFrom(this.api.listRoles()),
         firstValueFrom(this.api.listPermissions())
@@ -90,6 +120,7 @@ export class UsersPageComponent implements OnDestroy {
         order: this.sortOrder
       }));
       this.users.set(result.users);
+      this.roleCounts.set(result.roleCounts);
       this.total.set(result.total);
       this.page.set(result.page);
       this.pages.set(Math.max(1, result.pages));
@@ -106,7 +137,13 @@ export class UsersPageComponent implements OnDestroy {
       this.sortField = field;
       this.sortOrder = 'asc';
     }
+
     void this.loadUsers(1);
+  }
+
+  protected openUserPermissions(user: UserListItem): void {
+    this.permissionUser.set({ ...user });
+    document.getElementById('individual-permissions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   protected openCreate(): void {
@@ -119,6 +156,10 @@ export class UsersPageComponent implements OnDestroy {
   }
 
   protected openEdit(user: UserListItem): void {
+    if (this.currentUser()?.secureAdministration && this.isCurrentUser(user)) {
+      this.error.set('Para modificar tu cuenta, usa Mi perfil.');
+      return;
+    }
     this.editingUser.set(user);
     this.draft = {
       firstName: user.firstName,
@@ -246,7 +287,8 @@ export class UsersPageComponent implements OnDestroy {
   protected selectPermissionRole(roleId: string): void {
     this.selectedPermissionRole.set(roleId);
     const role = this.roles().find((item) => item.id === roleId);
-    this.selectedPermissions.set(role ? [...role.permissions] : []);
+    const available = new Set(this.permissions().map((permission) => permission.id));
+    this.selectedPermissions.set(role ? role.permissions.filter((permission) => available.has(permission)) : []);
     this.permissionMessage.set('');
   }
 
@@ -255,6 +297,7 @@ export class UsersPageComponent implements OnDestroy {
   }
 
   protected togglePermission(permissionId: string): void {
+    if (this.ownPermissionRole()) return;
     if (this.selectedPermissionRole() === 'admin' &&
       ['app:access', 'users:manage', 'roles:manage'].includes(permissionId)) return;
     this.selectedPermissions.update((current) =>
@@ -265,6 +308,10 @@ export class UsersPageComponent implements OnDestroy {
   }
 
   protected async savePermissions(): Promise<void> {
+    if (this.ownPermissionRole()) {
+      this.permissionMessage.set('No puedes modificar los permisos de tu propio rol.');
+      return;
+    }
     this.permissionMessage.set('');
     this.savingPermissions.set(true);
     try {
@@ -278,6 +325,26 @@ export class UsersPageComponent implements OnDestroy {
       this.permissionMessage.set(this.errorMessage(error));
     } finally {
       this.savingPermissions.set(false);
+    }
+  }
+
+  protected toggleCatalog(): void {
+    this.catalogOpen.update((open) => !open);
+    if (this.catalogOpen() && !this.modulesLoaded()) void this.loadModules();
+  }
+
+  protected async loadModules(): Promise<void> {
+    if (this.modulesLoading()) return;
+    this.modulesError.set('');
+    this.modulesLoading.set(true);
+    try {
+      const { modules } = await firstValueFrom(this.api.listModules());
+      this.modules.set(modules);
+      this.modulesLoaded.set(true);
+    } catch (error: unknown) {
+      this.modulesError.set(this.errorMessage(error));
+    } finally {
+      this.modulesLoading.set(false);
     }
   }
 

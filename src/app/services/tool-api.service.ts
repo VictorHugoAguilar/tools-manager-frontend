@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Tool, ToolListResponse, ToolPayload } from '../models/tool.model';
+import { CategoryTool, RepairTool, ReportTool, Tool, ToolListResponse, ToolPayload } from '../models/tool.model';
 import {
   RepairPayload,
   RepairRecord,
@@ -36,6 +36,48 @@ export class ToolApiService {
 
   getTools(): Observable<Tool[] | ToolListResponse> {
     return this.http.get<Tool[] | ToolListResponse>(this.baseUrl);
+  }
+
+  getCategoryTools(): Observable<CategoryTool[]> {
+    return this.http.get<CategoryTool[]>(`${environment.apiUrl}/api/module-data/categories/tools`);
+  }
+
+  getReportTools(): Observable<ReportTool[]> {
+    return this.http.get<ReportTool[]>(`${environment.apiUrl}/api/module-data/reports/tools`);
+  }
+
+  getRepairTools(): Observable<RepairTool[]> {
+    return this.http.get<RepairTool[]>(`${environment.apiUrl}/api/module-data/repairs/tools`);
+  }
+
+  getRepairTechnicians(): Observable<Pick<Technician, 'id' | 'name' | 'active'>[]> {
+    return this.http.get<Pick<Technician, 'id' | 'name' | 'active'>[]>(`${environment.apiUrl}/api/module-data/repairs/technicians`);
+  }
+
+  getRepairLocations(): Observable<Pick<ToolLocation, 'id' | 'name'>[]> {
+    return this.http.get<Pick<ToolLocation, 'id' | 'name'>[]>(`${environment.apiUrl}/api/module-data/repairs/locations`);
+  }
+
+  updateRepairToolLocation(id: string, location: string): Observable<RepairTool> {
+    return this.http.patch<RepairTool>(
+      `${environment.apiUrl}/api/module-data/repairs/tools/${encodeURIComponent(id)}/location`, { location }
+    );
+  }
+
+  getToolLocationOptions(): Observable<Pick<ToolLocation, 'id' | 'name'>[]> {
+    return this.http.get<Pick<ToolLocation, 'id' | 'name'>[]>(`${environment.apiUrl}/api/module-data/tools/locations`);
+  }
+
+  getToolTypeOptions(): Observable<Pick<ToolType, 'id' | 'name'>[]> {
+    return this.http.get<Pick<ToolType, 'id' | 'name'>[]>(`${environment.apiUrl}/api/module-data/tools/types`);
+  }
+
+  getStorageTagOptions(): Observable<Pick<AppTag, 'id' | 'name'>[]> {
+    return this.http.get<Pick<AppTag, 'id' | 'name'>[]>(`${environment.apiUrl}/api/module-data/storage/tags`);
+  }
+
+  createStorageTag(name: string): Observable<Pick<AppTag, 'id' | 'name'>> {
+    return this.http.post<Pick<AppTag, 'id' | 'name'>>(`${environment.apiUrl}/api/module-data/storage/tags`, { name });
   }
 
   createTool(payload: ToolPayload): Observable<Tool> {

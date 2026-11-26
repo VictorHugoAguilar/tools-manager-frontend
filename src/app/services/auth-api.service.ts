@@ -3,8 +3,11 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AdminUserPayload,
+  ApplicationModule,
   AvailablePermission,
   AuthUser,
+  ModuleException,
+  NavigationItem,
   UserListResponse,
   UserProfilePayload,
   UserRole
@@ -25,8 +28,10 @@ export class AuthApiService {
   private readonly passwordResetCompleteUrl = `${this.baseUrl}/api/auth/password-reset/complete`;
   private readonly registerUrl = `${this.baseUrl}/api/auth/register`;
   private readonly currentUserUrl = `${this.baseUrl}/api/auth/me`;
+  private readonly modulesUrl = `${this.baseUrl}/api/auth/modules`;
   private readonly logoutUrl = `${this.baseUrl}/api/auth/logout`;
   private readonly updateProfileUrl = `${this.baseUrl}/api/users/me`;
+  private readonly navigationUrl = `${this.baseUrl}/api/users/me/navigation`;
   private readonly changePasswordUrl = `${this.baseUrl}/api/users/me/password`;
   private readonly uploadAvatarUrl = `${this.baseUrl}/api/users/me/avatar`;
   private readonly listUsersUrl = `${this.baseUrl}/api/admin/users`;
@@ -68,12 +73,28 @@ export class AuthApiService {
     return this.http.get<AuthResponse>(this.currentUserUrl);
   }
 
+  listModules(): Observable<{ modules: ApplicationModule[] }> {
+    return this.http.get<{ modules: ApplicationModule[] }>(this.modulesUrl);
+  }
+
   logout(): Observable<void> {
     return this.http.post<void>(this.logoutUrl, {});
   }
 
   updateProfile(payload: UserProfilePayload): Observable<AuthResponse> {
     return this.http.patch<AuthResponse>(this.updateProfileUrl, payload);
+  }
+
+  getNavigation(): Observable<{ navigation: NavigationItem[]; preferences: Record<string, boolean> }> {
+    return this.http.get<{ navigation: NavigationItem[]; preferences: Record<string, boolean> }>(this.navigationUrl);
+  }
+
+  updateNavigation(id: string, visible: boolean): Observable<void> {
+    return this.http.patch<void>(`${this.navigationUrl}/${encodeURIComponent(id)}`, { visible });
+  }
+
+  resetNavigation(): Observable<void> {
+    return this.http.delete<void>(this.navigationUrl);
   }
 
   changePassword(currentPassword: string, newPassword: string): Observable<{ message: string }> {
@@ -148,6 +169,43 @@ export class AuthApiService {
     return this.http.patch<{ role: UserRole }>(
       `${this.updateRolePermissionsUrl}/${encodeURIComponent(roleId)}/permissions`,
       { permissions }
+    );
+  }
+
+  createPermissionRole(payload: {
+    id: string; name: string; description: string; permissions?: string[]; sourceRoleId?: string;
+  }): Observable<{ role: UserRole }> {
+    return this.http.post<{ role: UserRole }>(this.listRolesUrl, payload);
+  }
+
+  updatePermissionRole(roleId: string, payload: {
+    name: string; description: string; permissions: string[];
+  }): Observable<{ role: UserRole }> {
+    return this.http.patch<{ role: UserRole }>(`${this.listRolesUrl}/${encodeURIComponent(roleId)}`, payload);
+  }
+
+  deactivatePermissionRole(roleId: string): Observable<{ role: UserRole }> {
+    return this.http.post<{ role: UserRole }>(`${this.listRolesUrl}/${encodeURIComponent(roleId)}/deactivate`, {});
+  }
+
+  activatePermissionRole(roleId: string): Observable<{ role: UserRole }> {
+    return this.http.post<{ role: UserRole }>(`${this.listRolesUrl}/${encodeURIComponent(roleId)}/activate`, {});
+  }
+
+  deletePermissionRole(roleId: string): Observable<void> {
+    return this.http.delete<void>(`${this.listRolesUrl}/${encodeURIComponent(roleId)}`);
+  }
+
+  getUserModuleExceptions(userId: string): Observable<{ exceptions: Record<string, ModuleException>; user: AuthUser }> {
+    return this.http.get<{ exceptions: Record<string, ModuleException>; user: AuthUser }>(
+      `${this.listUsersUrl}/${encodeURIComponent(userId)}/permissions`
+    );
+  }
+
+  updateUserModuleExceptions(userId: string, exceptions: Record<string, ModuleException>):
+    Observable<{ exceptions: Record<string, ModuleException>; effectivePermissions: string[] }> {
+    return this.http.patch<{ exceptions: Record<string, ModuleException>; effectivePermissions: string[] }>(
+      `${this.listUsersUrl}/${encodeURIComponent(userId)}/permissions`, { exceptions }
     );
   }
 }

@@ -9,13 +9,13 @@ import { LocationStoreService } from '../../services/location-store.service';
 import { TagStoreService } from '../../services/tag-store.service';
 import { TechnicianStoreService } from '../../services/technician-store.service';
 import { ToolTypeStoreService } from '../../services/tool-type-store.service';
-import { PropertiesStorageService } from '../../services/properties-storage.service';
 import { ShelfConfigService } from '../../services/shelf-config.service';
 import { WorkshopMaterialCategoryStoreService } from '../../services/workshop-material-category-store.service';
+import { NavigationPreferencesComponent } from '../../components/navigation-preferences.component';
 
 @Component({
   selector: 'app-settings-page',
-  imports: [CommonModule, ReactiveFormsModule, TechnicianFormModalComponent],
+  imports: [CommonModule, ReactiveFormsModule, TechnicianFormModalComponent, NavigationPreferencesComponent],
   templateUrl: './settings-page.component.html',
   styleUrl: './settings-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -26,13 +26,8 @@ export class SettingsPageComponent {
   protected readonly tagStore = inject(TagStoreService);
   protected readonly technicianStore = inject(TechnicianStoreService);
   protected readonly toolTypeStore = inject(ToolTypeStoreService);
-  protected readonly propertiesStorage = inject(PropertiesStorageService);
   protected readonly shelfConfigStore = inject(ShelfConfigService);
   protected readonly workshopMaterialCategoryStore = inject(WorkshopMaterialCategoryStoreService);
-
-  protected readonly showTechniciansAccessInMenu = signal(this.getShowTecnicosInitialValue());
-  protected readonly showArreglosAccessInMenu = signal(this.getShowArreglosInitialValue());
-
   protected readonly compactMode = signal(false);
   protected readonly reducedAnimations = signal(false);
   protected readonly showDemoFallback = signal(true);
@@ -94,13 +89,6 @@ export class SettingsPageComponent {
       this.shelfConfigForm.markAsUntouched();
     });
 
-    effect(() => {
-      this.propertiesStorage.setValueOfLocalStorageByKey('show-access-to-technicians-menu', this.showTechniciansAccessInMenu());
-    });
-
-    effect(() => {
-      this.propertiesStorage.setValueOfLocalStorageByKey('show-access-to-arrangements-menu', this.showArreglosAccessInMenu());
-    });
   }
 
   protected startCreateLocation(): void {
@@ -322,14 +310,6 @@ export class SettingsPageComponent {
 
   protected technicianStateLabel(active: boolean): string {
     return active ? 'Activo' : 'Inactivo';
-  }
-
-  private getShowTecnicosInitialValue(): boolean {
-    return this.propertiesStorage.getValueOfLocalStorageByKey('show-access-to-technicians-menu');
-  }
-
-  private getShowArreglosInitialValue(): boolean {
-    return this.propertiesStorage.getValueOfLocalStorageByKey('show-access-to-arrangements-menu');
   }
 
 }

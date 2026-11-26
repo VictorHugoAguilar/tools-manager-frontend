@@ -1,12 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal, viewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, OnDestroy, signal, viewChildren } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartData, ChartOptions } from 'chart.js';
-import { Tool } from '../../models/tool.model';
+import { ReportTool } from '../../models/tool.model';
 import { ToolStoreService } from '../../services/tool-store.service';
 import { ToastService } from '../../services/toast.service';
+import { ToolApiService } from '../../services/tool-api.service';
+import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-reports-page',
@@ -17,6 +20,11 @@ import { ToastService } from '../../services/toast.service';
 })
 export class ReportsPageComponent implements OnDestroy {
   protected readonly store = inject(ToolStoreService);
+  private readonly api = inject(ToolApiService);
+  private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly moduleTools = signal<ReportTool[]>([]);
+  protected readonly moduleError = signal('');
   private readonly sanitizer = inject(DomSanitizer);
   private readonly toastService = inject(ToastService);
   private readonly chartDirectives = viewChildren(BaseChartDirective);
@@ -45,7 +53,14 @@ export class ReportsPageComponent implements OnDestroy {
     { value: 'maintenance', label: 'En mantenimiento' }
   ] as const;
 
-  protected readonly reportBaseTools = computed(() => this.store.filteredTools());
+  protected readonly reportBaseTools = computed(() => {
+    if (!this.auth.user()?.modulePermissionsEnabled) return this.store.filteredTools();
+    const search = this.store.searchTerm().trim().toLowerCase();
+    return search ? this.moduleTools().filter((tool) =>
+      [tool.name, tool.type, tool.category, tool.description, tool.material, tool.state]
+        .join(' ').toLowerCase().includes(search)
+    ) : this.moduleTools();
+  });
 
   protected readonly categoryOptions = computed(() => this.extractDistinctValues(this.reportBaseTools(), 'category'));
   protected readonly typeOptions = computed(() => this.extractDistinctValues(this.reportBaseTools(), 'type'));
@@ -120,7 +135,7 @@ export class ReportsPageComponent implements OnDestroy {
     Number(this.exportDetails())
   ));
 
-  protected readonly hasInventoryData = computed(() => this.store.filteredTools().length > 0);
+  protected readonly hasInventoryData = computed(() => this.reportBaseTools().length > 0);
   protected readonly hasData = computed(() => this.reportMetrics().totalTools > 0);
 
   protected readonly stateChartData = computed<ChartData<'doughnut'>>(() => {
@@ -353,6 +368,15 @@ export class ReportsPageComponent implements OnDestroy {
       }
     }
   };
+
+  constructor() {
+    if (this.auth.user()?.modulePermissionsEnabled) {
+      this.api.getReportTools().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (tools) => this.moduleTools.set(tools),
+        error: () => this.moduleError.set('No se pudieron cargar los datos de reportes.')
+      });
+    }
+  }
 
   ngOnDestroy(): void {
     this.closePdfPreview();
@@ -777,7 +801,7 @@ export class ReportsPageComponent implements OnDestroy {
     return { document, fileName };
   }
 
-  private extractDistinctValues(tools: Tool[], key: 'category' | 'type' | 'material'): string[] {
+  private extractDistinctValues(tools: ReportTool[], key: 'category' | 'type' | 'material'): string[] {
     return Array.from(new Set(tools.map((tool) => tool[key]).filter(Boolean))).sort((left, right) => left.localeCompare(right));
   }
 
@@ -795,7 +819,7 @@ export class ReportsPageComponent implements OnDestroy {
     return 'available';
   }
 
-  private groupByField(tools: Tool[], key: 'type' | 'material'): Array<{ label: string; total: number; ratio: number }> {
+  private groupByField(tools: ReportTool[], key: 'type' | 'material'): Array<{ label: string; total: number; ratio: number }> {
     const counts = new Map<string, number>();
 
     for (const tool of tools) {
@@ -813,7 +837,7 @@ export class ReportsPageComponent implements OnDestroy {
       .sort((left, right) => right.total - left.total);
   }
 
-  private groupCategories(tools: Tool[]): Array<{ name: string; total: number; available: number }> {
+  private groupCategories(tools: ReportTool[]): Array<{ name: string; total: number; available: number }> {
     const grouped = new Map<string, { total: number; available: number }>();
 
     for (const tool of tools) {

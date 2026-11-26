@@ -15,76 +15,16 @@
     </div>
 
     <nav class="nav">
-      <a routerLink="/tablero" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">⌂</span>
-        <span>Tablero</span>
-      </a>
-      <a routerLink="/inventario" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">▤</span>
-        <span>Inventario Herramientas</span>
-      </a>
-      <a routerLink="/almacenamiento" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">▣</span>
-        <span>Almacenamiento</span>
-      </a>
-      <a routerLink="/almacenamiento-taller" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">▤</span>
-        <span>Inventario Taller</span>
-      </a>
-      <a routerLink="/listas-tareas" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">☷</span>
-        <span>Listas de tareas</span>
-      </a>
-      <a routerLink="/todo-list" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">✓</span>
-        <span>Tareas</span>
-      </a>
-      <a routerLink="/dibujar" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">✎</span>
-        <span>Dibujar</span>
-      </a>
-      <a routerLink="/examenes" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">☑</span>
-        <span>Exámenes</span>
-      </a>
-      <a routerLink="/categorias" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">◫</span>
-        <span>Categorias</span>
-      </a>
-      <a routerLink="/reportes" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">◧</span>
-        <span>Reportes</span>
-      </a>
-      @if (auth.user()?.permissions?.includes('monitoring:app')) {
-      <a routerLink="/monitorizacion" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">⌁</span>
-        <span>Monitorización</span>
-      </a>
+      @if (navigation.loading()) { <p role="status">Cargando menú…</p> }
+      @if (navigation.error() && !navigation.loaded()) {
+      <p role="alert">{{ navigation.error() }}</p>
+      <button type="button" class="nav-item" [disabled]="navigation.loading() || navigation.saving()"
+        (click)="navigation.load()">Reintentar</button>
       }
-      @if(showArreglos()) {
-      <a routerLink="/arreglos" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">🛠</span>
-        <span>Arreglos</span>
-      </a>
-      }
-      @if(showTecnicos()) {
-      <a routerLink="/tecnicos" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">👷</span>
-        <span>Tecnicos</span>
-      </a>
-      }
-      <a routerLink="/configuracion" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">⚙</span>
-        <span>Configuracion</span>
-      </a>
-      <a routerLink="/mi-perfil" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">●</span>
-        <span>Mi perfil</span>
-      </a>
-      @if (auth.user()?.permissions?.includes('users:manage')) {
-      <a routerLink="/usuarios" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
-        <span class="nav-icon">♙</span>
-        <span>Gestión de usuarios</span>
+      @for (item of navigation.visible(); track item.id) {
+      <a [routerLink]="item.route" routerLinkActive="active" class="nav-item" (click)="closeSidebar()">
+        <span class="nav-icon">{{ item.icon }}</span>
+        <span>{{ item.name }}</span>
       </a>
       }
     </nav>
@@ -162,6 +102,7 @@
           <div class="account-dropdown">
             <strong>{{ auth.user()?.firstName }} {{ auth.user()?.lastName }}</strong>
             <a routerLink="/mi-perfil" (click)="userMenuOpen.set(false)">Mi perfil</a>
+            <a routerLink="/personalizacion-navegacion" (click)="userMenuOpen.set(false)">Personalizar navegación</a>
             @if (auth.user()?.permissions?.includes('users:manage')) {
             <a routerLink="/usuarios" (click)="userMenuOpen.set(false)">Gestión de usuarios</a>
             }
@@ -187,9 +128,13 @@
     </section>
     }
 
-    <router-outlet></router-outlet>
+    @if (authorizationError()) { <p class="user-notice" role="alert">{{ authorizationError() }}</p> }
+    @if (!routeAuthorized()) { <p role="alert">Ya no tienes acceso a esta página.</p> }
+    <div [hidden]="!routeAuthorized()"><router-outlet></router-outlet></div>
   </main>
 </div>
 
-<app-tool-form-modal [visible]="store.modalOpen()" [tool]="store.editingTool()" [saving]="store.saving()"
-  [saveError]="store.saveError()" (closed)="store.closeModal()" (submitted)="store.saveTool($event)" />
+@if (!auth.user()?.modulePermissionsEnabled || auth.canAccessModule('dashboard') || auth.canAccessModule('inventory')) {
+  <app-tool-form-modal [visible]="store.modalOpen()" [tool]="store.editingTool()" [saving]="store.saving()"
+    [saveError]="store.saveError()" (closed)="store.closeModal()" (submitted)="store.saveTool($event)" />
+}

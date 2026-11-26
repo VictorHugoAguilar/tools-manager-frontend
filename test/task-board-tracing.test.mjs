@@ -57,6 +57,21 @@ test('panel separates permissions and passes the selected module to the history 
   assert.match(template, /según sus filtros y paginación/);
 });
 
+test('board tracing accepts an identifier for a removed task without affecting todo access', () => {
+  globalThis.boardTracingTest = { auth: { user: () => ({ permissions: ['tracing:app'] }) } };
+  const component = new TaskBoardTracingComponent();
+  component.module.set('board');
+  component.tasks.set([{ id: 'one', title: 'Primera' }]);
+  component.enterTaskId(' deleted-task ');
+  assert.equal(component.selectedTaskId(), 'deleted-task');
+  component.select('one');
+  assert.equal(component.selectedTaskId(), 'one');
+  assert.equal(component.manualTaskId(), '');
+  component.enterTaskId('deleted-task');
+  component.module.set('todo');
+  assert.equal(component.selectedTaskId(), '');
+});
+
 test('panel appears on the page rather than inside the task detail', async () => {
   const template = await readFile('src/app/pages/task-board/task-board-page.component.html', 'utf8');
   assert.match(template, /<\/header>\s*<app-task-board-tracing module="board" \[tasks\]="tasks\(\)"/);
