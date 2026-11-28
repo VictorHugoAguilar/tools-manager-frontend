@@ -1,6 +1,6 @@
 {
   "name": "tool-management-frontend",
-  "version": "7.15.0",
+  "version": "7.16.0",
   "private": true,
   "type": "module",
   "scripts": {

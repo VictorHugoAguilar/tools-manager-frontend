@@ -608,3 +608,10 @@ El formato sigue una estructura inspirada en [Keep a Changelog](https://keepacha
 - Revise README with new exam page and changelog
 
 <!-- CHANGELOG-PR-126-END -->
+
+<!-- CHANGELOG-PR-128-START -->
+### [7.16.0](https://github.com/VictorHugoAguilar/tools-manager-frontend/pull/128) (2026-11-28)
+
+- Changed: Memoria y rendimiento
+
+<!-- CHANGELOG-PR-128-END -->
