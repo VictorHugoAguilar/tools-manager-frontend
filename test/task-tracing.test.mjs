@@ -57,7 +57,7 @@ function setup() {
 test('history is on demand, guarded by tracing permission and warns about global access', () => {
   const { component, calls, requests } = setup();
   assert.match(TaskTracingComponent.metadata.template, /permissions\?\.includes\('tracing:app'\)/);
-  assert.match(TaskTracingComponent.metadata.template, /tareas privadas de cualquier proyecto/);
+  assert.match(TaskTracingComponent.metadata.template, /permite consultar cualquier tarea del tablero/);
   assert.equal(calls.length, 0);
   component.load();
   component.load();

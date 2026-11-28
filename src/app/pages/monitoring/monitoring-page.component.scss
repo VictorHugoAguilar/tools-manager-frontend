@@ -237,6 +237,27 @@ dd { margin: 0; font-weight: 600; text-align: right; }
 
   button { justify-self: start; }
 
+  .memory-panel {
+    display: grid;
+    gap: 0.5rem;
+    --memory-color: #2e7d32;
+
+    .memory-status { margin: 0; font-weight: 600; color: var(--memory-color); }
+    &.memory-warning { --memory-color: #b26a00; }
+    &.memory-critical { --memory-color: #c62828; }
+  }
+
+  .memory-bar {
+    height: 0.6rem;
+    border-radius: 999px;
+    background: rgba(128, 128, 128, 0.25);
+    overflow: hidden;
+
+    span { display: block; height: 100%; background: var(--memory-color); }
+  }
+
+  .memory-spark { color: var(--memory-color); width: 100%; max-width: 20rem; height: 2rem; }
+
   .baseline-cache {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
