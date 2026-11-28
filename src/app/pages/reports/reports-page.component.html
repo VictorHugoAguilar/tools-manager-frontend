@@ -1,4 +1,5 @@
 <section class="reports-layout">
+  @if (moduleError()) { <p role="alert">{{ moduleError() }}</p> }
   <article class="filters-card">
     <header class="filters-header">
       <div>

@@ -20,26 +20,7 @@
     </button>
   </article>
 
-  <article class="settings-card">
-    <p class="eyebrow">Menu</p>
-    <h3>Preferencias del menu</h3>
-
-    <button type="button" class="toggle-row" (click)="showTechniciansAccessInMenu.update(value => !value)">
-      <div>
-        <strong>Mostrar Tecnicos</strong>
-        <span>Mostrar acceso a la sección de técnicos.</span>
-      </div>
-      <span class="toggle" [class.active]="showTechniciansAccessInMenu()"></span>
-    </button>
-
-    <button type="button" class="toggle-row" (click)="showArreglosAccessInMenu.update(value => !value)">
-      <div>
-        <strong>Mostrar Arreglos</strong>
-        <span>Mostrar acceso a la sección de arreglos.</span>
-      </div>
-      <span class="toggle" [class.active]="showArreglosAccessInMenu()"></span>
-    </button>
-  </article>
+  <app-navigation-preferences />
 
   <article class="settings-card">
     <p class="eyebrow">Datos</p>

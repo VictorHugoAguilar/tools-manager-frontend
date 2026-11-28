@@ -14,6 +14,10 @@ export interface Tool {
   location: string;
 }
 
+export type CategoryTool = Pick<Tool, 'id' | 'name' | 'type' | 'category' | 'urlSrc' | 'state' | 'brand' | 'model'>;
+export type ReportTool = Pick<Tool, 'id' | 'name' | 'type' | 'category' | 'description' | 'state' | 'material' | 'long' | 'brand' | 'model'>;
+export type RepairTool = CategoryTool & Pick<Tool, 'serialNumber' | 'location' | 'material'>;
+
 export interface ToolPayload {
   name: string;
   type: string;

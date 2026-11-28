@@ -43,7 +43,7 @@ export class LoginPageComponent {
     try {
       await this.auth.login(this.email, this.password);
       const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-      const target = returnUrl?.startsWith('/') && !returnUrl.startsWith('//') ? returnUrl : '/tablero';
+      const target = returnUrl?.startsWith('/') && !returnUrl.startsWith('//') ? returnUrl : this.auth.landingRoute();
       await this.router.navigateByUrl(target);
     } catch (error: unknown) {
       this.error.set(this.errorMessage(error));

@@ -1,4 +1,5 @@
-<app-tool-tracing [tools]="store.tools()" />
+<app-tool-tracing [tools]="tools()" />
+@if (moduleError()) { <p role="alert">{{ moduleError() }}</p> }
 @if (!selectedTool()) {
   <section class="empty-page">
     <h3>Sin herramientas disponibles</h3>
@@ -89,7 +90,9 @@
           <span>Imagen (opcional)</span>
           <div class="image-card">
             <img [src]="store.getImage(selectedTool()!)" [alt]="selectedTool()!.name">
-            <button type="button" class="image-edit" (click)="openSelectedToolEditor()">✎</button>
+            @if (canEditTool()) {
+              <button type="button" class="image-edit" (click)="openSelectedToolEditor()">✎</button>
+            }
           </div>
         </div>
       </div>

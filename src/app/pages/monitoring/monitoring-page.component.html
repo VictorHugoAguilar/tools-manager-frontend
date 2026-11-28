@@ -424,8 +424,8 @@
                 <span class="level" [class.error-level]="event.level === 'ERROR'" [class.warn-level]="event.level === 'WARN'">{{ event.level }}</span>
                 <time>{{ event.receivedAt | date:'dd/MM HH:mm:ss' }}</time>
                 <div>
-                  <strong>[{{ event.service }}] {{ describeEvent(event.eventName) }}</strong>
-                  @if (describeEvent(event.eventName) !== event.eventName) { <small class="event-code">{{ event.eventName }}</small> }
+                  <strong>[{{ event.service }}] {{ describeEvent(event.eventName, event.http) }}</strong>
+                  @if (describeEvent(event.eventName, event.http) !== event.eventName) { <small class="event-code">{{ event.eventName }}</small> }
                   @if (event.http; as http) {
                     <span>{{ http.method }} {{ http.route }} · {{ http.statusCode }}</span>
                   }

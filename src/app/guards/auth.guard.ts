@@ -51,3 +51,20 @@ export const monitoringGuard: CanActivateFn = async (_route, state) => {
     });
   }
 };
+
+export const moduleGuard: CanActivateFn = async (route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  try {
+    const initialized = await auth.initialize();
+    if (!initialized) return router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
+    if (!initialized.modulePermissionsEnabled) return true;
+    const user = await auth.refreshCurrentUser();
+    if (!user) return router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
+    const moduleId: unknown = route.data['moduleId'];
+    return typeof moduleId === 'string' && auth.canAccessModule(moduleId)
+      ? true : router.createUrlTree(['/acceso-denegado'], { queryParams: { returnUrl: state.url } });
+  } catch {
+    return router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url, sessionCheck: 'failed' } });
+  }
+};

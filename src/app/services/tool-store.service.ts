@@ -1,6 +1,6 @@
-import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { finalize } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 import { demoTools } from '../data/demo-tools';
 import { Tool, ToolFormSubmission, ToolListResponse } from '../models/tool.model';
 import { ToolApiService } from './tool-api.service';
@@ -28,6 +28,8 @@ export class ToolStoreService {
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private searchTelemetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private loadRequest: Subscription | null = null;
+  private ownerKey = '';
 
   readonly searchTerm = signal('');
   readonly tools = signal<Tool[]>([]);
@@ -42,9 +44,39 @@ export class ToolStoreService {
   private initialized = false;
 
   constructor() {
+    effect(() => this.syncOwner());
     this.destroyRef.onDestroy(() => {
       if (this.searchTelemetryTimer !== null) clearTimeout(this.searchTelemetryTimer);
+      this.loadRequest?.unsubscribe();
     });
+  }
+
+  private canLoadTools(): boolean {
+    const user = this.auth.user();
+    return !!user && (!user.modulePermissionsEnabled ||
+      user.permissions.includes('module:dashboard') || user.permissions.includes('module:inventory'));
+  }
+
+  private syncOwner(): void {
+    const key = this.currentOwnerKey();
+    if (key === this.ownerKey) return;
+    this.ownerKey = key;
+    this.loadRequest?.unsubscribe();
+    this.loadRequest = null;
+    this.initialized = false;
+    this.tools.set([]);
+    this.searchTerm.set('');
+    this.modalOpen.set(false);
+    this.editingTool.set(null);
+    this.useDemoData.set(false);
+    this.loading.set(false);
+    this.saving.set(false);
+    this.saveError.set(null);
+    this.bannerMessage.set('Conectado a tu API de herramientas.');
+  }
+
+  private currentOwnerKey(): string {
+    return `${this.auth.user()?.id ?? ''}:${this.canLoadTools()}`;
   }
 
   readonly filteredTools = computed(() => {
@@ -160,6 +192,8 @@ export class ToolStoreService {
   });
 
   ensureLoaded(): void {
+    this.syncOwner();
+    if (!this.canLoadTools()) return;
     if (this.initialized) {
       return;
     }
@@ -199,6 +233,9 @@ export class ToolStoreService {
   }
 
   saveTool(submission: ToolFormSubmission): void {
+    this.syncOwner();
+    if (!this.canLoadTools()) return;
+    const owner = this.currentOwnerKey();
     this.saveError.set(null);
     this.saving.set(true);
 
@@ -213,9 +250,10 @@ export class ToolStoreService {
       : this.toolApi.createTool(submission.payload);
 
     request$
-      .pipe(finalize(() => this.saving.set(false)))
+      .pipe(finalize(() => { if (owner === this.currentOwnerKey()) this.saving.set(false); }))
       .subscribe({
         next: (tool) => {
+          if (owner !== this.currentOwnerKey()) return;
           const nextTools = submission.mode === 'edit'
             ? this.replaceTool(this.tools(), tool)
             : [tool, ...this.tools()];
@@ -240,6 +278,7 @@ export class ToolStoreService {
           }
         },
         error: (error: unknown) => {
+          if (owner !== this.currentOwnerKey()) return;
           const message = this.extractErrorMessage(error);
           this.saveError.set(message);
           this.bannerMessage.set(`No se pudo guardar: ${message}`);
@@ -253,13 +292,14 @@ export class ToolStoreService {
   }
 
   deleteTool(tool: Tool): void {
+    const owner = this.currentOwnerKey();
     this.confirmService.confirm({
       title: 'Eliminar herramienta',
       message: `¿Estás seguro de que deseas eliminar "${tool.name}"? Esta acción no se puede deshacer.`,
       confirmLabel: 'Eliminar',
       tone: 'danger'
     }).then((confirmed) => {
-      if (!confirmed) {
+      if (!confirmed || owner !== this.currentOwnerKey() || !this.canLoadTools()) {
         return;
       }
 
@@ -277,6 +317,7 @@ export class ToolStoreService {
       if (tool.urlSrc) {
         this.toolApi.deleteImage(tool.id).subscribe({
           next: () => {
+            if (owner !== this.currentOwnerKey()) return;
             this.toastService.show({
               title: 'Imagen eliminada',
               message: `La imagen de ${tool.name} se elimino correctamente.`,
@@ -284,6 +325,7 @@ export class ToolStoreService {
             });
           },
           error: () => {
+            if (owner !== this.currentOwnerKey()) return;
             this.bannerMessage.set('La herramienta se elimino, pero la imagen no se pudo borrar del storage.');
             this.toastService.show({
               title: 'Imagen no eliminada',
@@ -296,6 +338,7 @@ export class ToolStoreService {
 
       this.toolApi.deleteTool(tool.id).subscribe({
         next: () => {
+          if (owner !== this.currentOwnerKey()) return;
           this.tools.set(this.tools().filter((t) => t.id !== tool.id));
           this.bannerMessage.set('Herramienta eliminada correctamente.');
           this.toastService.show({
@@ -305,6 +348,7 @@ export class ToolStoreService {
           });
         },
         error: () => {
+          if (owner !== this.currentOwnerKey()) return;
           this.bannerMessage.set('No se pudo eliminar la herramienta.');
           this.toastService.show({
             title: 'No se pudo eliminar',
@@ -323,13 +367,14 @@ export class ToolStoreService {
   }
 
   async requestStateChange(tool: Tool, state: string): Promise<void> {
+    const owner = this.currentOwnerKey();
     const confirmed = await this.confirmService.confirm({
       title: 'Cambiar estado',
       message: `Vas a mover "${tool.name}" al estado "${state}".`,
       confirmLabel: 'Actualizar estado'
     });
 
-    if (!confirmed) {
+    if (!confirmed || owner !== this.currentOwnerKey() || !this.canLoadTools()) {
       return;
     }
 
@@ -346,6 +391,7 @@ export class ToolStoreService {
 
     this.toolApi.updateState(tool.id, state).subscribe({
       next: (updatedTool) => {
+        if (owner !== this.currentOwnerKey()) return;
         this.tools.set(this.replaceTool(this.tools(), updatedTool));
         this.bannerMessage.set(`Estado actualizado a "${state}".`);
         this.toastService.show({
@@ -355,6 +401,7 @@ export class ToolStoreService {
         });
       },
       error: () => {
+        if (owner !== this.currentOwnerKey()) return;
         this.bannerMessage.set('No se pudo actualizar el estado.');
         this.toastService.show({
           title: 'No se pudo actualizar',
@@ -366,6 +413,7 @@ export class ToolStoreService {
   }
 
   async requestDeleteImage(tool: Tool): Promise<void> {
+    const owner = this.currentOwnerKey();
     const confirmed = await this.confirmService.confirm({
       title: 'Eliminar imagen',
       message: `Se eliminara la imagen asociada a "${tool.name}".`,
@@ -373,14 +421,14 @@ export class ToolStoreService {
       tone: 'danger'
     });
 
-    if (!confirmed) {
+    if (!confirmed || owner !== this.currentOwnerKey() || !this.canLoadTools()) {
       return;
     }
 
     this.executeDeleteImage(tool);
   }
 
-  getImage(tool: Tool): string {
+  getImage(tool: Pick<Tool, 'urlSrc' | 'name' | 'type' | 'category'>): string {
     if (tool.urlSrc) {
       return tool.urlSrc;
     }
@@ -411,15 +459,23 @@ export class ToolStoreService {
   }
 
   private loadTools(): void {
+    const owner = this.currentOwnerKey();
     this.loading.set(true);
 
-    this.toolApi.getTools()
-      .pipe(finalize(() => this.loading.set(false)))
+    this.loadRequest = this.toolApi.getTools()
+      .pipe(finalize(() => { if (owner === this.currentOwnerKey()) this.loading.set(false); }))
       .subscribe({
         next: (response) => {
+          if (owner !== this.currentOwnerKey()) return;
           const items = this.extractItems(response);
 
           if (items.length === 0) {
+            if (this.auth.user()?.modulePermissionsEnabled) {
+              this.useDemoData.set(false);
+              this.tools.set([]);
+              this.bannerMessage.set('No hay herramientas registradas.');
+              return;
+            }
             this.useDemoData.set(true);
             this.tools.set(demoTools);
             this.bannerMessage.set('La API no devuelve herramientas todavia. Mostrando tablero demo.');
@@ -435,7 +491,27 @@ export class ToolStoreService {
           this.tools.set(items);
           this.bannerMessage.set('Conectado a tu API de herramientas.');
         },
-        error: () => {
+        error: (error: unknown) => {
+          if (owner !== this.currentOwnerKey()) return;
+          if (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403)) {
+            this.tools.set([]);
+            this.useDemoData.set(false);
+            this.initialized = false;
+            this.bannerMessage.set('No tienes acceso a las herramientas o tu sesión ha caducado.');
+            return;
+          }
+          if (this.auth.user()?.modulePermissionsEnabled) {
+            this.tools.set([]);
+            this.useDemoData.set(false);
+            this.initialized = false;
+            this.bannerMessage.set('No se pudieron cargar las herramientas.');
+            this.toastService.show({
+              title: 'No se pudieron cargar las herramientas',
+              message: 'Comprueba la conexión e inténtalo de nuevo.',
+              tone: 'error'
+            });
+            return;
+          }
           this.useDemoData.set(true);
           this.tools.set(demoTools);
           this.bannerMessage.set('No se pudo conectar con la API. Mostrando tablero demo.');
@@ -471,8 +547,10 @@ export class ToolStoreService {
   }
 
   private uploadImage(id: string, file: File): void {
+    const owner = this.currentOwnerKey();
     this.toolApi.uploadImage(id, file).subscribe({
       next: (response) => {
+        if (owner !== this.currentOwnerKey()) return;
         this.tools.set(this.replaceTool(this.tools(), response.tool));
         this.bannerMessage.set('Imagen subida a Firebase Storage.');
         this.toastService.show({
@@ -482,6 +560,7 @@ export class ToolStoreService {
         });
       },
       error: () => {
+        if (owner !== this.currentOwnerKey()) return;
         this.bannerMessage.set('La herramienta se guardo, pero la imagen no se pudo subir.');
         this.toastService.show({
           title: 'Imagen no subida',
@@ -493,6 +572,7 @@ export class ToolStoreService {
   }
 
   private executeDeleteImage(tool: Tool): void {
+    const owner = this.currentOwnerKey();
     if (this.useDemoData()) {
       this.tools.set(this.replaceTool(this.tools(), { ...tool, urlSrc: '' }));
       this.bannerMessage.set('Imagen eliminada en modo demo.');
@@ -506,6 +586,7 @@ export class ToolStoreService {
 
     this.toolApi.deleteImage(tool.id).subscribe({
       next: (response) => {
+        if (owner !== this.currentOwnerKey()) return;
         this.tools.set(this.replaceTool(this.tools(), response.tool));
         this.bannerMessage.set('Imagen eliminada correctamente.');
         this.toastService.show({
@@ -515,6 +596,7 @@ export class ToolStoreService {
         });
       },
       error: () => {
+        if (owner !== this.currentOwnerKey()) return;
         this.bannerMessage.set('No se pudo eliminar la imagen.');
         this.toastService.show({
           title: 'No se pudo eliminar',

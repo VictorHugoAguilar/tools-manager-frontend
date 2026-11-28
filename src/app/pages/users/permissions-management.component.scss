@@ -1,0 +1,40 @@
+@use './user-management-shared';
+
+:host {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.exception-option {
+  display: grid;
+  gap: 0.6rem;
+
+  select {
+    width: 100%;
+  }
+}
+
+.permission-message {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 860px) {
+  :host {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .actions {
+    display: grid;
+  }
+}

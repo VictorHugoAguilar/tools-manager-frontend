@@ -107,3 +107,17 @@ test('history reports missing Firestore indexes without showing an empty result'
   assert.equal(component.loading(), false);
   assert.match(component.error(), /índices de Firestore/);
 });
+
+test('workshop history paginates and filters without discarding earlier records', () => {
+  const { component, calls, requests } = setup('workshop');
+  component.setEnvironment('current');
+  component.load();
+  assert.match(calls[0], /\?environment=current$/);
+  requests[0].next({ events: [{ eventId: 'first' }], nextCursor: 'cursor', detailsRestricted: true });
+  assert.equal(component.detailsRestricted(), true);
+  component.loadMore();
+  assert.match(calls[1], /environment=current&cursor=cursor/);
+  requests[1].next({ events: [{ eventId: 'second' }], nextCursor: null });
+  assert.deepEqual(component.events().map((event) => event.eventId), ['first', 'second']);
+  assert.equal(component.nextCursor(), null);
+});

@@ -18,6 +18,10 @@ export class InventoryPageComponent {
 
   protected readonly rows = computed(() => this.store.filteredTools());
 
+  constructor() {
+    this.store.ensureLoaded();
+  }
+
   @HostListener('document:click')
   protected closeStateMenu(): void {
     this.openStateMenuId.set(null);

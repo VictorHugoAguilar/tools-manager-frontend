@@ -9,8 +9,9 @@ const mocks = {
     export const DestroyRef = 'destroy';
     export const signal = (initial) => { let value = initial; const read = () => value; read.set = (next) => value = next; return read; };
     export const computed = (callback) => callback;
+    export const effect = (callback) => callback();
   `,
-  '@angular/common/http': `export class HttpErrorResponse extends Error {}`,
+  '@angular/common/http': `export class HttpErrorResponse extends Error { constructor(status) { super(); this.status = status; } }`,
   rxjs: `export const finalize = () => {};`,
   data: `export const demoTools = [];`,
   toolApi: `export const ToolApiService = 'toolApi';`,
@@ -67,4 +68,54 @@ test('tool search emits a debounced event without the search text or attribution
   assert.equal(events.length, 1);
   store.updateSearch('');
   assert.equal(pending, undefined);
+});
+
+test('discards obsolete tool responses on account change and permission revocation', () => {
+  let user = { id: 'a', modulePermissionsEnabled: true, permissions: ['module:inventory'] };
+  const requests = [];
+  globalThis.toolSearchTest = {
+    toolApi: { getTools: () => ({ pipe: () => ({ subscribe: (observer) => {
+      const request = { observer, cancelled: false };
+      requests.push(request);
+      return { unsubscribe: () => { request.cancelled = true; } };
+    } }) }) },
+    confirm: {}, toast: { show() {} }, destroy: { onDestroy() {} },
+    auth: { user: () => user }, telemetry: {}
+  };
+  const store = new ToolStoreService();
+  store.ensureLoaded();
+  user = { ...user, id: 'b' };
+  requests[0].observer.next([{ id: 'old' }]);
+  assert.deepEqual(store.tools(), []);
+  store.ensureLoaded();
+  assert.equal(requests[0].cancelled, true);
+  requests[1].observer.next([{ id: 'new' }]);
+  assert.deepEqual(store.tools(), [{ id: 'new' }]);
+  user = { ...user, permissions: [] };
+  store.ensureLoaded();
+  assert.deepEqual(store.tools(), []);
+  requests[1].observer.next([{ id: 'stale' }]);
+  assert.deepEqual(store.tools(), []);
+  assert.equal(requests.length, 2);
+});
+
+test('module mode reports failed tool loads without presenting demo data', () => {
+  let observer;
+  const notices = [];
+  globalThis.toolSearchTest = {
+    toolApi: { getTools: () => ({ pipe: () => ({ subscribe: (value) => {
+      observer = value;
+      return { unsubscribe() {} };
+    } }) }) },
+    confirm: {}, toast: { show: (notice) => notices.push(notice) }, destroy: { onDestroy() {} },
+    auth: { user: () => ({ id: 'a', modulePermissionsEnabled: true, permissions: ['module:dashboard'] }) },
+    telemetry: {}
+  };
+  const store = new ToolStoreService();
+  store.ensureLoaded();
+  observer.error(new Error('offline'));
+  assert.deepEqual(store.tools(), []);
+  assert.equal(store.useDemoData(), false);
+  assert.match(store.bannerMessage(), /No se pudieron cargar/);
+  assert.equal(notices[0].tone, 'error');
 });

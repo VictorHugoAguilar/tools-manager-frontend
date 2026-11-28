@@ -1,0 +1,37 @@
+<section class="navigation-card" aria-labelledby="navigation-title">
+  <p class="eyebrow">Menú</p>
+  <h3 id="navigation-title">Personalización de navegación</h3>
+  <p>Elige qué páginas autorizadas aparecen en el menú. Ocultarlas no modifica tus permisos.</p>
+
+  @if (navigation.loading()) {
+  <p role="status">Cargando preferencias de navegación…</p>
+  }
+  @if (navigation.error(); as error) {
+  <div class="notice" role="alert">
+    {{ error }}
+    <button type="button" class="secondary-button" [disabled]="navigation.loading() || navigation.saving()"
+      (click)="navigation.load()">Reintentar</button>
+  </div>
+  }
+  @if (navigation.loaded()) {
+  <div class="groups">
+    @for (group of groups(); track group[0]) {
+    <fieldset>
+      <legend>{{ group[0] }}</legend>
+      @for (item of group[1]; track item.id) {
+      <mat-checkbox [checked]="navigation.isVisible(item)" [disabled]="navigation.saving() || navigation.loading()"
+        (change)="navigation.setVisible(item, $event.checked)">
+        <span class="item-icon" aria-hidden="true">{{ item.icon }}</span>
+        <strong>{{ item.name }}</strong>
+        <small>{{ item.description }}</small>
+        <small>{{ navigation.isVisible(item) ? 'Visible' : 'Oculta' }}</small>
+      </mat-checkbox>
+      }
+    </fieldset>
+    }
+  </div>
+  <button type="button" class="secondary-button" [disabled]="navigation.saving() || navigation.loading()"
+    (click)="navigation.reset()">Restaurar valores predeterminados</button>
+  @if (navigation.saving()) { <p role="status">Guardando…</p> }
+  }
+</section>

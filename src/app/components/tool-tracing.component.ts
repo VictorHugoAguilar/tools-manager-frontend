@@ -64,7 +64,7 @@ interface ToolAuditEvent {
   `]
 })
 export class ToolTracingComponent {
-  readonly tools = input.required<Tool[]>();
+  readonly tools = input.required<Pick<Tool, 'id' | 'name'>[]>();
   protected readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);

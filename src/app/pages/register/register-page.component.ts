@@ -61,7 +61,7 @@ export class RegisterPageComponent implements OnDestroy {
         email: this.email,
         password: this.password
       }, this.imageFile() ?? undefined);
-      await this.router.navigateByUrl('/tablero');
+      await this.router.navigateByUrl(this.auth.landingRoute());
     } catch (error: unknown) {
       this.error.set(this.errorMessage(error));
     } finally {

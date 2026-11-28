@@ -51,3 +51,27 @@ for (const scope of ['tools', 'board', 'todo', 'drawing', 'catalogs', 'identity'
     assert.match(component.error(), /No se pudo consultar/);
   });
 }
+
+test('identity history displays restricted state and formats permission and status changes', () => {
+  let observer;
+  globalThis.areaHistoryTest = {
+    scope: 'identity', destroy: {}, http: { get() {
+      return { pipe() { return this; }, subscribe(value) { observer = value; } };
+    } }
+  };
+  const component = new AreaAuditHistoryComponent();
+  component.load();
+  observer.next({ events: [], detailsRestricted: true });
+  assert.equal(component.detailsRestricted(), true);
+  assert.equal(component.describeEvent('user.role.updated'), 'Perfil de permisos del usuario cambiado');
+  assert.equal(component.formatPermissions(['app:access']), 'app:access');
+  assert.equal(component.formatPermissions([]), 'Ninguno');
+  assert.equal(component.formatPermissions({ 'module:inventory': 'allow', 'module:reports': 'deny' }),
+    'module:inventory: permitir, module:reports: denegar');
+  assert.equal(component.formatPermissions({}), 'Sin excepciones');
+  assert.equal(component.formatState('role.profile.created', false, true), 'No existe');
+  assert.equal(component.formatState('role.profile.deleted', false, false), 'No existe');
+  assert.equal(component.formatState('role.profile.deactivated', false, false), 'Inactivo');
+  component.load();
+  assert.equal(component.detailsRestricted(), false);
+});

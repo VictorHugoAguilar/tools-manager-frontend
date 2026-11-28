@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -8,11 +9,15 @@ import {
   output,
   signal
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import { Tool, ToolFormSubmission } from '../models/tool.model';
 import { LocationStoreService } from '../services/location-store.service';
 import { ToolTypeStoreService } from '../services/tool-type-store.service';
+import { ToolApiService } from '../services/tool-api.service';
+import { AuthService } from '../services/auth.service';
 
 @Component({
   selector: 'app-tool-form-modal',
@@ -33,10 +38,16 @@ export class ToolFormModalComponent {
   private readonly locationStore = inject(LocationStoreService);
   private readonly toolTypeStore = inject(ToolTypeStoreService);
   private readonly formBuilder = new FormBuilder();
+  private readonly auth = inject(AuthService);
+  private readonly api = inject(ToolApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly moduleTypes = signal<string[]>([]);
+  private readonly moduleLocations = signal<string[]>([]);
   protected readonly selectedFileName = signal<string>('');
   protected readonly validationMessage = signal<string | null>(null);
+  protected readonly catalogError = signal<string | null>(null);
   protected readonly typeOptions = computed(() => {
-    const baseOptions = this.toolTypeStore.typeNames();
+    const baseOptions = this.auth.user()?.modulePermissionsEnabled ? this.moduleTypes() : this.toolTypeStore.typeNames();
     const currentType = this.tool()?.type?.trim() ?? '';
 
     if (currentType && !baseOptions.includes(currentType)) {
@@ -46,7 +57,7 @@ export class ToolFormModalComponent {
     return baseOptions;
   });
   protected readonly locationOptions = computed(() => {
-    const baseOptions = this.locationStore.locationNames();
+    const baseOptions = this.auth.user()?.modulePermissionsEnabled ? this.moduleLocations() : this.locationStore.locationNames();
     const currentLocation = this.tool()?.location?.trim() ?? '';
 
     if (currentLocation && !baseOptions.includes(currentLocation)) {
@@ -74,8 +85,19 @@ export class ToolFormModalComponent {
   protected readonly removeCurrentImage = signal(false);
 
   constructor() {
-    this.locationStore.ensureLoaded();
-    this.toolTypeStore.ensureLoaded();
+    if (this.auth.user()?.modulePermissionsEnabled) {
+      forkJoin([this.api.getToolLocationOptions(), this.api.getToolTypeOptions()])
+        .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+          next: ([locations, types]) => {
+            this.moduleLocations.set(locations.map((location) => location.name));
+            this.moduleTypes.set(types.map((type) => type.name));
+          },
+          error: () => this.catalogError.set('No se pudieron cargar las ubicaciones y tipos.')
+        });
+    } else {
+      this.locationStore.ensureLoaded();
+      this.toolTypeStore.ensureLoaded();
+    }
 
     effect(() => {
       const currentTool = this.tool();
