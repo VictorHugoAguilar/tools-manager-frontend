@@ -602,16 +602,20 @@ El formato sigue una estructura inspirada en [Keep a Changelog](https://keepacha
 
 - Changed: se cambia la verificación de usuario activo de 15s a 60s
 
-<!-- CHANGELOG-PR-126-START -->
 ### [7.15.0](https://github.com/VictorHugoAguilar/tools-manager-frontend/pull/126) (2026-11-28)
 
 - Revise README with new exam page and changelog
 
-<!-- CHANGELOG-PR-126-END -->
-
-<!-- CHANGELOG-PR-128-START -->
 ### [7.16.0](https://github.com/VictorHugoAguilar/tools-manager-frontend/pull/128) (2026-11-28)
 
-- Changed: Memoria y rendimiento
+- Changed: **Memoria y rendimiento:**
+  - Las transacciones sobre la raíz de RTDB van de una en una, con 100 en espera como máximo.
+  - La caché tiene límite de bytes.
+  - Los limitadores de login se podan.
+  - El servidor de colaboración libera `actorByRoom`.
+  - El login usa una consulta indexada por correo (requiere `.indexOn: ["email"]` bajo `authUsers`).
+- Added: **Diagnóstico de memoria:** nuevo `MemoryMonitor`, endpoint `GET /api/monitoring/memory`, tarjeta «Memoria del proceso» en el front y recomendación de `NODE_OPTIONS=--max-old-space-size` en Render.
+-Added: **Trazabilidad y auditoría:** Lista de tareas y Tablero con eventos enlazados a su tarea, descripciones en español, índice de Firestore nuevo (actualizar publicadores antes de desplegar), gestión de usuarios e inventario del taller.
+- Added: **Permisos y caché:** gestión de perfiles de permisos, migración con comprobación de administrador y revisión de la caché de los servicios.
+- Added: **Pruebas:** 598 en el backend y 131 en el front; no se probaron emuladores ni Firebase real.
 
-<!-- CHANGELOG-PR-128-END -->
