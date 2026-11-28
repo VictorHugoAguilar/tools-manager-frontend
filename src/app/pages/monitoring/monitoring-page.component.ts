@@ -5,12 +5,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartData, ChartOptions } from 'chart.js';
 import { FormsModule } from '@angular/forms';
-import { MonitoringApiService, MonitoringAuditStatus, MonitoringBaseline, MonitoringEvent, MonitoringEventFilters, MonitoringMetricInterval, MonitoringMetricRequest, MonitoringMetricResult, MonitoringOverview, MonitoringPeriod, MonitoringServices } from '../../services/monitoring-api.service';
+import { MonitoringApiService, MonitoringAuditStatus, MonitoringBaseline, MonitoringEvent, MonitoringEventFilters, MonitoringMemory, MonitoringMetricInterval, MonitoringMetricRequest, MonitoringMetricResult, MonitoringOverview, MonitoringPeriod, MonitoringServices } from '../../services/monitoring-api.service';
 import { StorageAuditHistoryComponent } from './storage-audit-history.component';
 import { AreaAuditHistoryComponent } from './area-audit-history.component';
 import { describeEvent } from './monitoring-event-catalog';
 import { buildTraceView } from './monitoring-trace';
 import { activityChartData, errorRateChartData, latencyChartData, collectorStatus, levelCountsDoughnutData, levelDoughnutData, statusDoughnutData, usagePercent } from './monitoring-charts';
+import { buildMemoryView } from './monitoring-memory';
 import { recentStorageActivity } from './monitoring-activity';
 
 const TRACE_EVENT_LIMIT = 200;
@@ -44,6 +45,7 @@ export class MonitoringPageComponent {
   protected readonly serviceView = signal<ServiceView>('all');
   protected readonly autoRefreshSeconds = signal<AutoRefreshSeconds>(0);
   protected readonly liveError = signal('');
+  private memoryInFlight = false;
   private liveTimer: ReturnType<typeof setInterval> | null = null;
   private liveInFlight = false;
   protected readonly data = signal<MonitoringOverview | null>(null);
@@ -66,6 +68,13 @@ export class MonitoringPageComponent {
     [...(this.baseline()?.requests ?? [])]
       .sort((a, b) => (b.rtdbReads + b.firestoreReads) - (a.rtdbReads + a.firestoreReads))
       .slice(0, 12));
+  protected readonly memoryResult = signal<MonitoringMemory | null>(null);
+  protected readonly memoryError = signal('');
+  protected readonly baselineMemory = computed(() => {
+    const result = this.memoryResult();
+    const view = result ? buildMemoryView(result.memory) : null;
+    return result && view ? { memory: result.memory, view, generatedAt: result.generatedAt } : null;
+  });
   protected readonly auditStatus = signal<MonitoringAuditStatus | null>(null);
   protected readonly auditStatusLoading = signal(false);
   protected readonly auditStatusError = signal('');
@@ -175,6 +184,7 @@ export class MonitoringPageComponent {
 
   constructor() {
     this.refresh();
+    this.loadMemory();
     this.destroyRef.onDestroy?.(() => this.stopLiveTimer());
   }
 
@@ -189,7 +199,9 @@ export class MonitoringPageComponent {
 
   // Actualiza solo el resumen: no borra búsquedas, trazas ni métricas consultadas.
   protected liveRefresh(): void {
-    if (this.loading() || this.liveInFlight || this.document.hidden) return;
+    if (this.document.hidden) return;
+    this.loadMemory();
+    if (this.loading() || this.liveInFlight) return;
     this.liveInFlight = true;
     this.api.overview(this.period()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (data) => {
@@ -531,6 +543,23 @@ export class MonitoringPageComponent {
           ? error.error.message
           : 'No se pudo cargar la monitorización. Comprueba los permisos y la conexión con el servidor.');
         this.loading.set(false);
+      }
+    });
+  }
+
+  // La memoria se lee de la propia instancia, sin tocar Firebase: puede refrescarse con frecuencia.
+  protected loadMemory(): void {
+    if (this.memoryInFlight) return;
+    this.memoryInFlight = true;
+    this.api.memory().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (result) => {
+        this.memoryResult.set(result);
+        this.memoryError.set('');
+        this.memoryInFlight = false;
+      },
+      error: () => {
+        this.memoryError.set('No se pudo consultar la memoria del proceso.');
+        this.memoryInFlight = false;
       }
     });
   }

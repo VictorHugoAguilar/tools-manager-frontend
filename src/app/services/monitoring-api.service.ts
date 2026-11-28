@@ -196,6 +196,25 @@ export interface BaselineProcess {
   uptimeSeconds: number;
 }
 
+export interface MemoryDiagnostics {
+  service: string;
+  samples: number;
+  alerts: number;
+  thresholds: { warnRatio: number; criticalRatio: number };
+  growthMbPerMinute: number | null;
+  current: {
+    rssMb: number; heapUsedMb: number; heapTotalMb: number; heapLimitMb: number;
+    heapAvailableMb: number; externalMb: number; arrayBuffersMb: number; heapRatio: number;
+  } | null;
+  recentHeapUsedMb: number[];
+}
+
+export interface MonitoringMemory {
+  generatedAt: string;
+  instanceId?: string;
+  memory: MemoryDiagnostics;
+}
+
 export interface MonitoringBaseline {
   generatedAt: string;
   instanceId?: string;
@@ -244,6 +263,10 @@ export class MonitoringApiService {
 
   services() {
     return this.http.get<MonitoringServices>(`${environment.apiUrl}/api/monitoring/services`);
+  }
+
+  memory() {
+    return this.http.get<MonitoringMemory>(`${environment.apiUrl}/api/monitoring/memory`);
   }
 
   baseline() {

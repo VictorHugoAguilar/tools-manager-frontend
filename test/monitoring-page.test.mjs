@@ -71,7 +71,8 @@ function setup() {
       events: (...args) => observable('events', args),
       trace: (...args) => observable('trace', args),
       metrics: (...args) => observable('metrics', args),
-      services: (...args) => observable('services', args)
+      services: (...args) => observable('services', args),
+      memory: (...args) => observable('memory', args)
     }
   };
   const component = new MonitoringPageComponent();
@@ -429,4 +430,24 @@ test('services are requested on demand and failures do not appear as healthy dat
   requests.at(-1).observer.error(new Error('offline'));
   assert.match(component.servicesError(), /No se pudieron consultar servicios/);
   assert.equal(component.servicesLoading(), false);
+});
+
+test('memory is requested on load and with each automatic refresh without blocking the overview', () => {
+  const { component, calls, requests } = setup();
+  assert.equal(calls.filter((call) => call.name === 'memory').length, 1);
+  assert.equal(component.baselineMemory(), null);
+  const snapshot = {
+    service: 'api', samples: 2, alerts: 0, thresholds: { warnRatio: 0.7, criticalRatio: 0.85 }, growthMbPerMinute: null,
+    current: { rssMb: 1, heapUsedMb: 1, heapTotalMb: 1, heapLimitMb: 256, heapAvailableMb: 255, externalMb: 0, arrayBuffersMb: 0, heapRatio: 0.9 },
+    recentHeapUsedMb: [1, 2]
+  };
+  requests.find((entry) => entry.name === 'memory').observer.next({ generatedAt: '2026-11-11T12:00:00.000Z', memory: snapshot });
+  assert.equal(component.baselineMemory().view.level, 'critical');
+  component.loadMemory();
+  assert.equal(calls.filter((call) => call.name === 'memory').length, 2);
+  component.loadMemory();
+  assert.equal(calls.filter((call) => call.name === 'memory').length, 2);
+  requests.at(-1).observer.error(new Error('offline'));
+  assert.match(component.memoryError(), /memoria/);
+  assert.ok(component.baselineMemory());
 });

@@ -536,6 +536,40 @@
       }
     </article>
   </div>
+  <section class="card panel baseline memory-section">
+    <h2>Memoria del proceso</h2>
+    <button type="button" class="btn" (click)="loadMemory()">Actualizar memoria</button>
+    @if (memoryError()) {
+      <p class="notice error" role="alert">{{ memoryError() }}</p>
+    }
+    @if (baselineMemory(); as mem) {
+      <div class="memory-panel" [class]="'memory-panel memory-' + mem.view.level">
+        <p class="memory-status" role="status">{{ mem.view.levelLabel }}</p>
+        <div class="memory-bar" role="progressbar" aria-label="Heap usado" [attr.aria-valuenow]="mem.view.percent" aria-valuemin="0" aria-valuemax="100">
+          <span [style.width.%]="mem.view.percent"></span>
+        </div>
+        <dl class="baseline-cache">
+          <div><dt>Heap usado / límite</dt><dd>{{ mem.memory.current!.heapUsedMb }} / {{ mem.memory.current!.heapLimitMb }} MB ({{ mem.view.percent }} %)</dd></div>
+          <div><dt>Heap disponible</dt><dd>{{ mem.memory.current!.heapAvailableMb }} MB</dd></div>
+          <div><dt>RSS</dt><dd>{{ mem.memory.current!.rssMb }} MB</dd></div>
+          <div><dt>Externa / buffers</dt><dd>{{ mem.memory.current!.externalMb }} / {{ mem.memory.current!.arrayBuffersMb }} MB</dd></div>
+          <div><dt>Crecimiento del heap</dt><dd>{{ mem.view.growthLabel }}</dd></div>
+          <div><dt>Alertas emitidas</dt><dd>{{ mem.memory.alerts }}</dd></div>
+          <div><dt>Umbrales aviso / crítico</dt><dd>{{ mem.memory.thresholds.warnRatio * 100 }} % / {{ mem.memory.thresholds.criticalRatio * 100 }} %</dd></div>
+          <div><dt>Muestras</dt><dd>{{ mem.memory.samples }}</dd></div>
+        </dl>
+        @if (mem.view.sparkline) {
+          <svg class="memory-spark" viewBox="0 0 120 32" preserveAspectRatio="none" role="img" aria-label="Heap usado en las últimas muestras">
+            <polyline [attr.points]="mem.view.sparkline" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+          </svg>
+        }
+        <p class="muted">Solo corresponde a la instancia que responde y su histórico se pierde al reiniciar. No incluye el servidor de colaboración.</p>
+      </div>
+      <p class="muted">Actualizado {{ mem.generatedAt | date:'HH:mm:ss' }}. Se refresca con la actualización automática y no consulta Firebase.</p>
+    } @else if (!memoryError()) {
+      <p class="muted" role="status">Consultando memoria…</p>
+    }
+  </section>
   <section class="card panel baseline">
     <h2>Línea base de lecturas y escrituras</h2>
     <p class="muted">Operaciones del backend sobre Realtime Database y Firestore desde el último arranque de esta instancia. Sirve para decidir qué cachear; consultarla queda auditado.</p>
