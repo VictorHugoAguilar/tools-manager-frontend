@@ -598,9 +598,6 @@ El formato sigue una estructura inspirada en [Keep a Changelog](https://keepacha
 - Changed: se ha mejorado la página de exámenes:
 - Changed: se ha reorganizado Banco de preguntas en dos opciones diferenciadas: importar un archivo JSON y cargar el banco HAREC inicial. En móvil se muestran en columna.
 
-<!-- CHANGELOG-PR-122-START -->
 ### [7.14.0](https://github.com/VictorHugoAguilar/tools-manager-frontend/pull/122) (2026-11-15)
 
 - Changed: se cambia la verificación de usuario activo de 15s a 60s
-
-<!-- CHANGELOG-PR-122-END -->
