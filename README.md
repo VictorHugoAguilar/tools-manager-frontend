@@ -601,3 +601,10 @@ El formato sigue una estructura inspirada en [Keep a Changelog](https://keepacha
 ### [7.14.0](https://github.com/VictorHugoAguilar/tools-manager-frontend/pull/122) (2026-11-15)
 
 - Changed: se cambia la verificación de usuario activo de 15s a 60s
+
+<!-- CHANGELOG-PR-126-START -->
+### [7.15.0](https://github.com/VictorHugoAguilar/tools-manager-frontend/pull/126) (2026-11-28)
+
+- Revise README with new exam page and changelog
+
+<!-- CHANGELOG-PR-126-END -->
